@@ -5,12 +5,14 @@ and a shadow physical memory: each token writes a unique tag where locate() puts
 all live tags are read back after every operation (catches aliasing and moved tokens).
 """
 
+import itertools
 import math
 import random
 
 import pytest
 
-from scripts.measure_fragmentation import run_contiguous, run_paged
+from scripts import measure_fragmentation
+from scripts.measure_fragmentation import can_admit, run_contiguous, run_paged
 from src.engine.block_allocator import BlockAllocator, OutOfBlocks
 
 
@@ -139,11 +141,29 @@ def test_rejects_non_positive_sizes(num_blocks, block_size):
 
 def test_fragmentation_simulation_sanity():
     """Facts the measurements must satisfy whatever the workload does."""
-    one = run_paged(1, seed=0, steps=300, warmup=50)
+    short = dict(steps=300, warmup=50)
+    one = run_paged(1, seed=0, **short)
     assert one["internal_fragmentation"] == 0.0  # one-slot blocks can't waste a slot
-    assert one == run_paged(1, seed=0, steps=300, warmup=50)  # repeatable
-    coarse = run_paged(64, seed=0, steps=300, warmup=50)
+    assert one == run_paged(1, seed=0, **short)  # repeatable
+    coarse = run_paged(64, seed=0, **short)
     assert 0.0 < coarse["internal_fragmentation"] < 1.0 and 0.0 < coarse["utilisation"] <= 1.0
-    baseline = run_contiguous(seed=0, steps=300, warmup=50)
-    assert baseline["running"] == 4096 // 256 and baseline["evictions"] == 0
-    assert baseline["utilisation"] + baseline["internal_fragmentation"] == pytest.approx(1.0, abs=1e-12)
+    for headroom, regions in ((0, 16), (5, 15), (10, 14), (20, 12)):
+        baseline = run_contiguous(seed=0, headroom=headroom, **short)
+        assert baseline["running"] == regions and baseline["evictions"] == 0
+
+
+def test_admission_rule_boundary():
+    # 5% of 4096 is 204.8 slots, so 205 free slots pass and 204 don't.
+    assert can_admit(205, 5) and not can_admit(204, 5)
+    assert can_admit(0, 0) and not can_admit(-1, 0)
+
+
+@pytest.mark.parametrize("headroom", [0, 20])
+def test_goodput_when_every_request_has_the_same_length(monkeypatch, headroom):
+    # Each request is 10 + 10 tokens, so goodput must be completed * 20 / measured steps.
+    monkeypatch.setattr(measure_fragmentation, "request_stream",
+                        lambda seed: itertools.repeat((10, 20)))
+    for result in (run_paged(8, 0, headroom, steps=100, warmup=20),
+                   run_contiguous(0, headroom, steps=100, warmup=20)):
+        assert result["completed"] > 0
+        assert result["goodput"] == result["completed"] * 20 / 80

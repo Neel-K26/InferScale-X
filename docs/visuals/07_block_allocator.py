@@ -1,8 +1,8 @@
-"""Figure for src/engine/block_allocator.py: block tables, and fragmentation by block size.
+"""Figure for src/engine/block_allocator.py: block tables, then measurements by headroom.
 
 Run from the repo root:  .venv/bin/python docs/visuals/07_block_allocator.py
 The top panels read a real BlockAllocator. The bottom panels come from
-scripts/measure_fragmentation.py (a SYNTHETIC workload; slot counts, not speed).
+scripts/measure_fragmentation.py: an INVENTED workload; counts per step, not speed.
 """
 
 import sys
@@ -15,12 +15,13 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.measure_fragmentation import POOL_SLOTS, SEEDS, environment, measure
+from scripts.measure_fragmentation import HEADROOMS, POOL_SLOTS, SEEDS, environment, measure
 from src.engine.block_allocator import BlockAllocator
 
 INK, MUTED, GRID, SURFACE = "#191919", "#666666", "#d9d9d9", "#ffffff"
 OWNERS = {"A": "#2a78d6", "B": "#eb6834", "C": "#1baf7a", "D": "#6a4ce2"}
-BLUE, ORANGE = "#2a78d6", "#eb6834"
+# One blue ramp, light to dark, because headroom is an ordered quantity.
+HEADROOM_BLUES = ["#84b9f3", "#519ced", "#2370cd", "#0e3d7e"]
 NUM_BLOCKS, SIZE = 8, 4
 
 
@@ -54,14 +55,29 @@ def draw_pool(ax, allocator, names, title):
     ax.axis("off")
 
 
+def draw_metric(ax, rows, metric, title, scale=1.0):
+    """Grouped bars: one group per allocator setting, one bar per headroom value."""
+    labels = [label for headroom, label, _ in rows if headroom == HEADROOMS[0]]
+    for index, (headroom, color) in enumerate(zip(HEADROOMS, HEADROOM_BLUES)):
+        values = [scale * m[metric] for h, _, m in rows if h == headroom]
+        offsets = [x + (index - 1.5) * 0.2 for x in range(len(labels))]
+        ax.bar(offsets, values, width=0.18, color=color, label=f"{headroom}% headroom")
+    ticks = [label.split()[-1] for label in labels[:-1]] + ["contig."]
+    ax.set(xticks=range(len(labels)), xticklabels=ticks)
+    ax.axvline(len(labels) - 1.5, color=MUTED, lw=0.8, ls=":")
+    ax.set_title(title, fontsize=10.5)
+    ax.set_xlabel("paged block size (slots), then the contiguous baseline", fontsize=8.5)
+    ax.grid(axis="y", color=GRID, lw=0.6)
+    ax.set_axisbelow(True)
+    ax.spines[["top", "right"]].set_visible(False)
+
+
 def main():
     rows = measure()
-    paged, baseline = rows[:-1], rows[-1][1]
-    sizes = [label.split()[-1] for label, _ in paged]
     plt.rcParams.update({"text.color": INK, "axes.labelcolor": MUTED, "axes.edgecolor": GRID,
                          "xtick.color": MUTED, "ytick.color": MUTED, "hatch.linewidth": 0.8})
-    fig = plt.figure(figsize=(13, 10), facecolor=SURFACE, layout="constrained")
-    grid = fig.add_gridspec(4, 2, height_ratios=[1, 1, 1, 3.6])
+    fig = plt.figure(figsize=(13, 13), facecolor=SURFACE, layout="constrained")
+    grid = fig.add_gridspec(5, 2, height_ratios=[1, 1, 1, 2.7, 2.7])
 
     allocator = BlockAllocator(NUM_BLOCKS, SIZE)
     for name, tokens in (("A", 6), ("B", 5), ("C", 3)):
@@ -76,38 +92,24 @@ def main():
     draw_pool(fig.add_subplot(grid[2, :]), allocator, ["A", "C", "D"],
               "3. allocate D (7): its blocks are not adjacent, and need not be")
 
-    x = range(len(sizes))
-    left = fig.add_subplot(grid[3, 0])
-    for metric, name, color in (("utilisation", "utilisation", BLUE),
-                                ("internal_fragmentation", "internal fragmentation", ORANGE)):
-        values = [100 * m[metric] for _, m in paged]
-        left.plot(x, values, color=color, lw=2, marker="o", ms=7, label=f"paged: {name}")
-        left.axhline(100 * baseline[metric], color=color, lw=1.5, ls="--",
-                     label=f"contiguous: {name}")
-        for i in (0, len(sizes) - 1):
-            left.annotate(f"{values[i]:.0f}%", (i, values[i]), textcoords="offset points",
-                          xytext=(0, 8), ha="center", fontsize=9, color=INK)
-    left.set(xticks=list(x), xticklabels=sizes, ylim=(-4, 118), xlabel="block size (token slots)",
-             ylabel="percent (mean over steps)")
-    left.legend(frameon=False, fontsize=8.5, ncols=2, loc="upper center")
-    left.set_title("Pool occupancy and waste", fontsize=10.5)
+    panels = [("completed", "Requests completed", 1.0),
+              ("goodput", "Goodput: tokens of completed requests per step", 1.0),
+              ("evictions", "Evictions (a missing bar is zero or too small to see)", 1.0),
+              ("internal_fragmentation",
+               "Empty share of assigned or reserved slots (%)", 100.0)]
+    for index, (metric, title, scale) in enumerate(panels):
+        ax = fig.add_subplot(grid[3 + index // 2, index % 2])
+        draw_metric(ax, rows, metric, title, scale)
+        if index == 0:
+            handles, names = ax.get_legend_handles_labels()
+            ax.set_ylim(top=ax.get_ylim()[1] * 1.18)
+            ax.legend(handles, names, frameon=False, fontsize=8.5, ncols=4, loc="upper center")
 
-    right = fig.add_subplot(grid[3, 1])
-    completed = [m["completed"] for _, m in paged] + [baseline["completed"]]
-    ticks = [f"{size}\n{m['evictions']:.0f}" for size, (_, m) in zip(sizes, paged)]
-    bars = right.bar(ticks + ["contig.\n0"], completed, color=[BLUE] * len(sizes) + [MUTED])
-    right.bar_label(bars, labels=[f"{c:.0f}" for c in completed], fontsize=9, color=INK)
-    right.set(ylim=(0, max(completed) * 1.12), xlabel="block size (top line) and evictions (second line)",
-              ylabel="requests completed")
-    right.set_title("Work actually finished: evicted requests start over", fontsize=10.5)
-    for ax in (left, right):
-        ax.grid(axis="y", color=GRID, lw=0.6)
-        ax.set_axisbelow(True)
-        ax.spines[["top", "right"]].set_visible(False)
-
-    fig.suptitle("Paged KV block allocator: mapping (top) and a SYNTHETIC churn workload (bottom)\n"
-                 f"pool {POOL_SLOTS} slots, seeds {list(SEEDS)}, {environment()}; counts, not timings. "
-                 "Greedy admission with eviction on failed growth.", fontsize=11.5)
+    fig.suptitle("Paged KV block allocator: mapping (top); measurements on an INVENTED workload "
+                 f"(bottom)\npool {POOL_SLOTS} slots, means over seeds {list(SEEDS)}, "
+                 f"{environment()}; counts per step, not timings.\nHeadroom: admit only if that "
+                 "share of the pool stays free afterwards, same rule for both allocators",
+                 fontsize=11.5)
     target = Path(__file__).with_suffix(".png")
     fig.savefig(target, dpi=140, facecolor=SURFACE)
     print(f"saved {target}")
