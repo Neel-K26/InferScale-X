@@ -11,37 +11,40 @@ output has no meaning; the point is that the computation is correct.
 |---|---|---|
 | 1 | docstring | Scope. |
 | 3–8 | imports | PyTorch plus our RoPE tables, decoder and cache. No HF code. |
-| 11–15 | class, constructor signature | `seed` makes the weights repeatable. |
-| 16–17 | `self.config = config` | Needed in `forward` for `d` and `theta`. |
-| 18 | `embed_tokens` | Lookup table `(vocab, hidden)`. |
-| 19 | `layers` | `ModuleList` registers each block's parameters. |
-| 20 | `norm` | Final RMSNorm. |
-| 21 | `lm_head` | `hidden → vocab`. Untied: it doesn't share the embedding's weights. |
+| 11–15 | class, constructor signature | `seed` makes the random weights repeatable. |
+| 16 | `self.config = config` | Needed later for `d`, `theta` and tying. |
+| 17 | `embed_tokens` | Lookup table `(vocab, hidden)`. |
+| 18 | `layers` | `ModuleList` registers each block's parameters. |
+| 19 | `norm` | Final RMSNorm. |
+| 20 | `lm_head` | `hidden → vocab`, no bias. |
+| 21 | `self.tie_weights()` | Ties before initialisation, so a shared matrix is filled once. |
 | 22 | `self._init_weights(seed)` | Overwrites PyTorch's default initialisation. |
-| 23–25 | `_init_weights` | Matrices are random; norm weights stay 1. |
-| 26 | `generator` | A private generator, so the weights depend only on `seed`, not on global random state. |
-| 27–29 | loop | `ndim > 1` selects matrices. `normal_` with std 0.02 writes in place, with gradient tracking off. Weights are created in FP32; `.to(torch.bfloat16)` casts them afterwards. |
-| 31 | `forward` signature | `input_ids (B, T)` integers. |
-| 32–36 | docstring | With a cache, pass **only new tokens**. Passing the whole sequence again would append it twice. |
-| 37 | `past_length = ...` | `P`: 0 without a cache or on the first call. Read once, before any layer updates. |
-| 38 | `positions = past_length + torch.arange(T)` | `(T,)`: `P … P+T−1`. A wrong offset would rotate new tokens as if they were elsewhere. |
-| 39 | `hidden = self.embed_tokens(input_ids)` | `(B, T, hidden)`. |
-| 40–42 | `rope_tables` | `cos`, `sin` each `(T, d)`, in the weights' dtype. Built once and shared by all layers and batch rows. |
-| 44 | layer loop | The stream passes through the blocks in order. |
-| 45 | `past_kv = ...` | This layer's cache, or `None`. |
-| 46 | `hidden, present_kv = layer(...)` | `(B, T, hidden)` plus two `(B, K, P+T, d)`. |
-| 47–48 | `cache.update` | Saves this layer's history. Without a cache, `present_kv` is dropped. If an exception interrupts the loop, layers disagree, so reset the cache. |
-| 50 | `return self.lm_head(self.norm(hidden))` | `(B, T, vocab)`. Every position gets logits; decoding uses only the last. |
-| 53 | `@torch.no_grad()` | Decoding needs no gradients; this also stops the cache from keeping autograd history. |
-| 54–60 | signature, docstring | Equal-length prompts only, since there is no padding. |
-| 61 | `cache = ...` | A fresh cache per call, so sequences can't leak into each other. |
-| 62 | `tokens = step_input = input_ids` | The output so far, and the next model input. Neither is modified in place. |
-| 63 | loop | Exactly `max_new_tokens` steps; 0 returns the prompt. |
-| 64 | `logits = model(step_input, cache)` | First call `(B, P₀, vocab)`. Later: `(B, 1, vocab)` cached, or `(B, current length, vocab)` uncached. |
-| 65 | `next_token = logits[:, -1].argmax(...)` | `(B, 1)`. Only the last position predicts the next token. `argmax` returns the first index on an exact tie. |
-| 66 | `tokens = torch.cat(...)` | `(B, length + 1)`. |
-| 67–68 | `step_input = ...` | Cached: only the new token. Uncached: everything. This is the only difference between the modes besides the cache. |
-| 69 | return | `(B, P₀ + max_new_tokens)`. |
+| 24–27 | `tie_weights` | Only if the config asks: `lm_head.weight` becomes the embedding's parameter object, `(vocab, hidden)`. See [`06_loader.md`](06_loader.md). |
+| 29–30 | `_init_weights` | Matrices are random, biases zero, norm weights stay 1. |
+| 31–32 | meta check | A model built on the `meta` device has shapes but no storage, so there is nothing to fill. The loader uses this. |
+| 33 | `generator` | A private CPU generator, so the weights depend only on `seed`, not on global random state. |
+| 34–39 | loop | `ndim > 1` selects matrices: `normal_` with std 0.02, in place, without gradient tracking. Names ending `.bias` are zeroed, because PyTorch's default biases would come from global random state. Weights are created in FP32; `.to(torch.bfloat16)` casts them afterwards. |
+| 41 | `forward` signature | `input_ids (B, T)` integers. |
+| 42–46 | docstring | With a cache, pass **only new tokens**. Passing the whole sequence again would append it twice. |
+| 47 | `past_length = ...` | `P`: 0 without a cache or on the first call. Read once, before any layer updates. |
+| 48 | `positions = past_length + torch.arange(T)` | `(T,)`: `P … P+T−1`. A wrong offset would rotate new tokens as if they were elsewhere. |
+| 49 | `hidden = self.embed_tokens(input_ids)` | `(B, T, hidden)`. |
+| 50–52 | `rope_tables` | `cos`, `sin` each `(T, d)`, in the weights' dtype. Built once and shared by all layers and batch rows. |
+| 54 | layer loop | The stream passes through the blocks in order. |
+| 55 | `past_kv = ...` | This layer's cache, or `None`. |
+| 56 | `hidden, present_kv = layer(...)` | `(B, T, hidden)` plus two `(B, K, P+T, d)`. |
+| 57–58 | `cache.update` | Saves this layer's history. Without a cache, `present_kv` is dropped. If an exception interrupts the loop, layers disagree, so reset the cache. |
+| 60 | `return self.lm_head(self.norm(hidden))` | `(B, T, vocab)`. Every position gets logits; decoding uses only the last. |
+| 63 | `@torch.no_grad()` | Decoding needs no gradients; this also stops the cache from keeping autograd history. |
+| 64–70 | signature, docstring | Equal-length prompts only, since there is no padding. |
+| 71 | `cache = ...` | A fresh cache per call, so sequences can't leak into each other. |
+| 72 | `tokens = step_input = input_ids` | The output so far, and the next model input. Neither is modified in place. |
+| 73 | loop | Exactly `max_new_tokens` steps; 0 returns the prompt. |
+| 74 | `logits = model(step_input, cache)` | First call `(B, P₀, vocab)`. Later: `(B, 1, vocab)` cached, or `(B, current length, vocab)` uncached. |
+| 75 | `next_token = logits[:, -1].argmax(...)` | `(B, 1)`. Only the last position predicts the next token. `argmax` returns the first index on an exact tie. |
+| 76 | `tokens = torch.cat(...)` | `(B, length + 1)`. |
+| 77–78 | `step_input = ...` | Cached: only the new token. Uncached: everything. This is the only difference between the modes besides the cache. |
+| 79 | return | `(B, P₀ + max_new_tokens)`. |
 
 ## Cached and uncached equality
 

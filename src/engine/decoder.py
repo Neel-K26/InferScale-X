@@ -28,6 +28,8 @@ class ModelConfig:
     head_dim: int = 16
     rms_eps: float = 1e-5
     rope_theta: float = 1e4
+    qkv_bias: bool = False  # bias on q_proj, k_proj, v_proj only
+    tie_word_embeddings: bool = False  # lm_head shares the embedding matrix
 
 
 class RMSNorm(nn.Module):
@@ -48,10 +50,10 @@ class SelfAttention(nn.Module):
     def __init__(self, config: ModelConfig) -> None:
         super().__init__()
         self.head_dim = config.head_dim
-        hidden, d = config.hidden_size, config.head_dim
-        self.q_proj = nn.Linear(hidden, config.num_heads * d, bias=False)
-        self.k_proj = nn.Linear(hidden, config.num_kv_heads * d, bias=False)
-        self.v_proj = nn.Linear(hidden, config.num_kv_heads * d, bias=False)
+        hidden, d, bias = config.hidden_size, config.head_dim, config.qkv_bias
+        self.q_proj = nn.Linear(hidden, config.num_heads * d, bias=bias)
+        self.k_proj = nn.Linear(hidden, config.num_kv_heads * d, bias=bias)
+        self.v_proj = nn.Linear(hidden, config.num_kv_heads * d, bias=bias)
         self.o_proj = nn.Linear(config.num_heads * d, hidden, bias=False)
 
     def forward(

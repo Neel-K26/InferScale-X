@@ -18,15 +18,25 @@ class LlamaModel(nn.Module):
         self.layers = nn.ModuleList(DecoderLayer(config) for _ in range(config.num_layers))
         self.norm = RMSNorm(config.hidden_size, config.rms_eps)
         self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
+        self.tie_weights()
         self._init_weights(seed)
 
+    def tie_weights(self) -> None:
+        """If the config asks for it, make lm_head use the embedding's parameter."""
+        if self.config.tie_word_embeddings:
+            self.lm_head.weight = self.embed_tokens.weight
+
     def _init_weights(self, seed: int) -> None:
-        """Matrices from N(0, 0.02**2); norm weights stay at one."""
-        generator = torch.Generator().manual_seed(seed)
+        """Matrices from N(0, 0.02**2), biases zero; norm weights stay at one."""
+        if self.embed_tokens.weight.is_meta:
+            return  # built without storage; the loader supplies every weight
+        generator = torch.Generator(device="cpu").manual_seed(seed)
         with torch.no_grad():
-            for parameter in self.parameters():
+            for name, parameter in self.named_parameters():
                 if parameter.ndim > 1:
                     parameter.normal_(0.0, 0.02, generator=generator)
+                elif name.endswith(".bias"):
+                    parameter.zero_()
 
     def forward(self, input_ids: torch.Tensor, cache: KVCache | None = None) -> torch.Tensor:
         """Return logits ``(B, T, vocab)`` for token IDs ``(B, T)``.

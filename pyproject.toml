@@ -4,3 +4,5 @@ version = "0.0.1"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+markers = ["slow: loads real Qwen2.5-0.5B weights; run with -m slow"]
+addopts = ["-m", "not slow"]
