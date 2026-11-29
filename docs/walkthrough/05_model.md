@@ -36,15 +36,16 @@ output has no meaning; the point is that the computation is correct.
 | 57–58 | `cache.update` | Saves this layer's history. Without a cache, `present_kv` is dropped. If an exception interrupts the loop, layers disagree, so reset the cache. |
 | 60 | `return self.lm_head(self.norm(hidden))` | `(B, T, vocab)`. Every position gets logits; decoding uses only the last. |
 | 63 | `@torch.no_grad()` | Decoding needs no gradients; this also stops the cache from keeping autograd history. |
-| 64–70 | signature, docstring | Equal-length prompts only, since there is no padding. |
-| 71 | `cache = ...` | A fresh cache per call, so sequences can't leak into each other. |
-| 72 | `tokens = step_input = input_ids` | The output so far, and the next model input. Neither is modified in place. |
-| 73 | loop | Exactly `max_new_tokens` steps; 0 returns the prompt. |
-| 74 | `logits = model(step_input, cache)` | First call `(B, P₀, vocab)`. Later: `(B, 1, vocab)` cached, or `(B, current length, vocab)` uncached. |
-| 75 | `next_token = logits[:, -1].argmax(...)` | `(B, 1)`. Only the last position predicts the next token. `argmax` returns the first index on an exact tie. |
-| 76 | `tokens = torch.cat(...)` | `(B, length + 1)`. |
-| 77–78 | `step_input = ...` | Cached: only the new token. Uncached: everything. This is the only difference between the modes besides the cache. |
-| 79 | return | `(B, P₀ + max_new_tokens)`. |
+| 64–72 | signature, docstring | Equal-length prompts only, since there is no padding. `cache` lets a caller supply another cache with the same interface, such as the paged one ([`08_paged_kv_cache.md`](08_paged_kv_cache.md)). |
+| 73–74 | supplied-cache check | A used cache would append this prompt after old tokens, and a cache with `use_cache=False` is contradictory. |
+| 75–76 | `cache = KVCache(...)` | By default, a fresh dense cache per call, so sequences can't leak into each other. |
+| 77 | `tokens = step_input = input_ids` | The output so far, and the next model input. Neither is modified in place. |
+| 78 | loop | Exactly `max_new_tokens` steps; 0 returns the prompt. |
+| 79 | `logits = model(step_input, cache)` | First call `(B, P₀, vocab)`. Later: `(B, 1, vocab)` cached, or `(B, current length, vocab)` uncached. |
+| 80 | `next_token = logits[:, -1].argmax(...)` | `(B, 1)`. Only the last position predicts the next token. `argmax` returns the first index on an exact tie. |
+| 81 | `tokens = torch.cat(...)` | `(B, length + 1)`. |
+| 82–83 | `step_input = ...` | Cached: only the new token. Uncached: everything. This is the only difference between the modes besides the cache. |
+| 84 | return | `(B, P₀ + max_new_tokens)`. |
 
 ## Cached and uncached equality
 

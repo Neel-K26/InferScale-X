@@ -62,13 +62,18 @@ class LlamaModel(nn.Module):
 
 @torch.no_grad()
 def greedy_decode(
-    model: LlamaModel, input_ids: torch.Tensor, max_new_tokens: int, use_cache: bool = True
+    model: LlamaModel, input_ids: torch.Tensor, max_new_tokens: int, use_cache: bool = True,
+    cache=None,
 ) -> torch.Tensor:
     """Return the prompt ``(B, T)`` followed by ``max_new_tokens`` greedy tokens.
 
     Every prompt in the batch has the same length. There is no EOS stopping.
+    ``cache`` is an empty object with the KVCache interface (default: a new KVCache).
     """
-    cache = KVCache(len(model.layers)) if use_cache else None
+    if cache is not None and (not use_cache or cache.seq_len(0) != 0):
+        raise ValueError("a supplied cache must be empty and needs use_cache=True")
+    if cache is None and use_cache:
+        cache = KVCache(len(model.layers))
     tokens = step_input = input_ids
     for _ in range(max_new_tokens):
         logits = model(step_input, cache)
