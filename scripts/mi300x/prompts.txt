@@ -1,0 +1,64 @@
+Explain why the sky is blue in two short paragraphs.
+Write a Python function that checks whether a string is a palindrome.
+List three differences between TCP and UDP.
+Summarise the plot of Romeo and Juliet in five sentences.
+What is the capital of Australia, and why was it chosen?
+Describe how a binary search works and give its time complexity.
+Translate the following sentence into French: The library closes at nine o'clock tonight.
+Give me a recipe for a simple tomato soup.
+Explain the difference between a process and a thread.
+Write a short poem about autumn rain.
+What are the main causes of the French Revolution?
+Describe the water cycle for a ten-year-old.
+How does public-key cryptography let two strangers share a secret?
+Write a SQL query that returns the five most recent orders for each customer.
+Explain what a neural network is without using any mathematics.
+What is the difference between weather and climate?
+Draft a polite email asking a colleague to review a document by Friday.
+Explain the rules of chess castling.
+Describe three ways to reduce the memory use of a large Python program.
+Why do we have leap years?
+Give an overview of how a bill becomes law in a parliamentary system.
+Write a bash one-liner that counts the lines in every .txt file in a directory.
+What is photosynthesis, and why does it matter?
+Compare renting and buying a home in a few balanced sentences.
+Explain how a hash table handles collisions.
+Describe the main features of Gothic architecture.
+What are the symptoms of dehydration, and how can it be treated?
+Write a function in C that reverses a linked list.
+Explain the idea behind gradient descent.
+Give three tips for preparing for a job interview.
+What was the significance of the printing press?
+Describe how a refrigerator keeps food cold.
+Explain the difference between supervised and unsupervised learning.
+Write a short story opening set on a space station.
+What is inflation, and how do central banks respond to it?
+Explain Big-O notation with two examples.
+Describe the life cycle of a butterfly.
+How do vaccines train the immune system?
+Write a regular expression that matches a simple email address, and explain it.
+Name four renewable energy sources and one drawback of each.
+Explain what a compiler does.
+Give a brief history of the bicycle.
+What is the Pythagorean theorem, and where is it used?
+Describe how to change a flat tire step by step.
+Explain the difference between latency and throughput.
+Write a haiku about the ocean.
+What are the pros and cons of remote work?
+Explain how GPS determines your position.
+Describe the structure of a typical scientific paper.
+Why is the Mediterranean diet considered healthy?
+Explain recursion using the factorial function.
+Give an introduction to the causes and effects of the Industrial Revolution.
+How does a transformer language model use attention?
+Describe the rules of basketball in a few sentences.
+What is the difference between a virus and a bacterium?
+Write a Python class that represents a bank account with deposit and withdraw methods.
+Explain what an API is to someone who has never programmed.
+Describe the main ideas of stoicism.
+How do airplanes stay in the air?
+Give advice on learning a new language as an adult.
+Explain the difference between RAM and disk storage.
+Write a limerick about a forgetful cat.
+What are black holes, and how do we detect them?
+Describe how coffee goes from the plant to the cup.
