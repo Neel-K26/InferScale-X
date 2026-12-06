@@ -74,8 +74,7 @@ def test_step_2b_needs_at_least_150_minutes_remaining(tmp_path, budget, step_2b_
     assert skipped == ""  # skipping 2b for lack of time is a logged decision, not a failure
 
 
-@pytest.mark.xfail(strict=True, reason="BUG in run_session.sh: finish() ends with `[ -s skipped_steps.txt ] && ...`, "
-                   "so the driver exits 1 after a fully successful session. Remove this mark when it is fixed.")
 def test_a_clean_session_exits_zero(tmp_path):
+    # Regression test: finish() used to end with a failed `[ -s skipped_steps.txt ]` test, so this exited 1.
     done, *_ = run_driver(tmp_path, {}, budget_minutes=300)
     assert done.returncode == 0

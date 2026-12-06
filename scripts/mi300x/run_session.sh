@@ -22,6 +22,7 @@ finish() {
   timeout 10m bash "$LIB_DIR/99_wrapup.sh" || log "wrap-up failed"
   log "session end; $(remaining_min) min of the budget left"
   [ -s "$OUT/skipped_steps.txt" ] && { echo "SKIPPED STEPS:"; cat "$OUT/skipped_steps.txt"; }
+  return 0  # without this, a session with nothing skipped would exit 1 (the `[ -s ]` test above fails)
 }
 
 run_step() {  # name box_minutes command...   returns 0 ok, 1 skipped
