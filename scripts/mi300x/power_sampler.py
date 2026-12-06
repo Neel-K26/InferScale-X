@@ -19,27 +19,33 @@ from common import comment_lines, read_header
 
 COMMANDS = [["amd-smi", "metric", "-g", "{gpu}", "--power", "--json"],
             ["rocm-smi", "-d", "{gpu}", "--showpower", "--json"]]
-KEY = re.compile(r"(socket_power|average_socket_power|current_socket_power|power)", re.I)
+SPECIFIC = re.compile(r"socket_power", re.I)  # also matches average_/current_socket_power
+GENERIC = re.compile(r"power", re.I)          # fallback only: it also matches fields such as power_cap
 
 
-def find_watts(node, path=""):
-    """First numeric value under a key that looks like power. Handles {'value': x, 'unit': 'W'}."""
+def find_watts(node):
+    """Watts from the first key naming socket power; else from the first key containing 'power'."""
+    return _find(node, "", SPECIFIC) or _find(node, "", GENERIC)
+
+
+def _find(node, path, key):
+    """First numeric value under a key matching `key`. Handles {'value': x, 'unit': 'W'} and plain strings."""
     if isinstance(node, dict):
-        if "value" in node and KEY.search(path.split("/")[-1] or ""):
+        if "value" in node and key.search(path.split("/")[-1] or ""):
             try:
                 return float(node["value"]), path
             except (TypeError, ValueError):
                 pass
-        for key, value in node.items():
-            found = find_watts(value, f"{path}/{key}")
+        for name, value in node.items():
+            found = _find(value, f"{path}/{name}", key)
             if found:
                 return found
     elif isinstance(node, list):
         for index, value in enumerate(node):
-            found = find_watts(value, f"{path}/{index}")
+            found = _find(value, f"{path}/{index}", key)
             if found:
                 return found
-    elif KEY.search(path.split("/")[-1] or ""):
+    elif key.search(path.split("/")[-1] or ""):
         match = re.search(r"-?\d+(?:\.\d+)?", str(node))
         if match:
             return float(match.group()), path

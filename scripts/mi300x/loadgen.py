@@ -19,9 +19,9 @@ from common import read_header
 
 
 def percentile(values, q):
-    """Nearest-rank percentile of a non-empty list."""
+    """Nearest-rank percentile of a non-empty list. round() removes float noise: 0.07 * 100 is 7.000000000000001."""
     ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, max(0, math.ceil(q * len(ordered)) - 1))]
+    return ordered[min(len(ordered) - 1, max(0, math.ceil(round(q * len(ordered), 9)) - 1))]
 
 
 def one_request(host, port, model, prompt, max_tokens):
