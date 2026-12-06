@@ -1,0 +1,81 @@
+"""Dry run of scripts/mi300x/run_session.sh: the REAL driver, lib.sh and 99_wrapup.sh, copied into a temp tree
+with FAKE step scripts (they only record that they ran, then exit with a chosen code) and stub `docker`,
+`amd-smi`, `nvidia-smi` and `sleep` commands first on PATH. Laptop only: no docker, GPU or network is touched.
+
+PROVES: the driver's control flow: a step that fails twice is skipped and logged while later steps still run;
+exit 42 stops all remaining steps; step 2b is gated at exactly 150 minutes remaining.
+DOES NOT PROVE: that any real step script works (none is run); anything about docker, ROCm or vLLM; time-outs
+(the time boxes are hard-coded in run_session.sh and cannot be shortened by an environment variable, so no
+time-out path is exercised); or that the stubs behave like the real tools.
+"""
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+TOOLS = Path(__file__).resolve().parents[1] / "scripts" / "mi300x"
+STEPS = {"00_inventory.sh": "0", "01_vllm_baseline.sh": "1", "02_aiter_ab.sh": "2",
+         "03_engine_check.sh": "3", "04_power.sh": "4"}
+
+
+def run_driver(tmp_path, exit_codes, budget_minutes):
+    """Run the copied driver. exit_codes maps a step tag ('0'..'4') to the code its fake script returns."""
+    scripts = tmp_path / "repo" / "scripts" / "mi300x"
+    scripts.mkdir(parents=True)
+    for name in ("run_session.sh", "lib.sh", "99_wrapup.sh"):  # unmodified copies of the real files
+        shutil.copy(TOOLS / name, scripts / name)
+    for name, tag in STEPS.items():
+        (scripts / name).write_text(f'#!/usr/bin/env bash\necho "{tag} $*" >> "$OUT/ran.txt"\nexit {exit_codes.get(tag, 0)}\n')
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for name in ("docker", "amd-smi", "nvidia-smi"):
+        (stubs / name).write_text('#!/usr/bin/env bash\necho "$(basename "$0") $*" >> "$STUB_LOG"\nexit 0\n')
+    (stubs / "sleep").write_text("#!/usr/bin/env bash\nexit 0\n")  # the real helpers sleep a few seconds
+    for stub in stubs.iterdir():
+        stub.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k not in ("REPO", "OUT", "CTR", "GPU", "RUN_ID")}
+    env.update(PATH=f"{stubs}:{env['PATH']}", STUB_LOG=str(tmp_path / "stub.log"), IMAGE="stub/image:test",
+               RUN_ID="dry", SESSION_BUDGET_MIN=str(budget_minutes))
+    done = subprocess.run(["bash", str(scripts / "run_session.sh")], env=env, capture_output=True, text=True, timeout=60)
+    out = tmp_path / "repo" / "results" / "raw" / "mi300x" / "dry"
+    ran = [line.strip() for line in (out / "ran.txt").read_text().splitlines()] if (out / "ran.txt").exists() else []
+    skipped = (out / "skipped_steps.txt").read_text() if (out / "skipped_steps.txt").exists() else ""
+    log = (out / "session_log.txt").read_text()
+    return done, ran, skipped, log, tmp_path / "repo" / "results" / "raw" / "mi300x_session1_dry.tar.gz"
+
+
+def test_a_step_that_fails_twice_is_skipped_and_logged_and_later_steps_still_run(tmp_path):
+    done, ran, skipped, log, tarball = run_driver(tmp_path, {"3": 1}, budget_minutes=300)
+    assert ran == ["0", "1", "2", "2 --reverse", "3", "3", "4"]  # step 3 tried exactly twice, step 4 still ran
+    assert skipped.strip() == "3 engine check: skipped after two failures (exit code 1)"
+    assert "STEP 3 engine check attempt 1 failed: exit code 1" in log and "attempt 2 failed" in log
+    assert "STEP 4 power ok" in log
+    assert tarball.exists()  # the real 99_wrapup.sh ran and tarred the (fake) results
+    assert "docker exec" in (tmp_path / "stub.log").read_text()  # cleanup and wrap-up went to the stub, not a real docker
+
+
+def test_exit_code_42_stops_all_remaining_steps(tmp_path):
+    done, ran, skipped, log, tarball = run_driver(tmp_path, {"0": 42}, budget_minutes=300)
+    assert ran == ["0"]  # tried once (no retry on a stop-all code), nothing after it
+    assert "0 inventory: stopped the session (exit 42)" in skipped and "STOP ALL: step 0 inventory exited 42" in log
+    assert done.returncode == 42
+    assert tarball.exists()  # the wrap-up still runs after a stop
+
+
+@pytest.mark.parametrize("budget, step_2b_runs", [(300, True), (150, True), (149, False), (100, False)])
+def test_step_2b_needs_at_least_150_minutes_remaining(tmp_path, budget, step_2b_runs):
+    done, ran, skipped, log, tarball = run_driver(tmp_path, {}, budget_minutes=budget)
+    assert ("2 --reverse" in ran) is step_2b_runs
+    assert ran[:3] == ["0", "1", "2"] and ran[-2:] == ["3", "4"]  # the other steps are unaffected
+    assert ("step 2b not started" in log) is not step_2b_runs
+    assert skipped == ""  # skipping 2b for lack of time is a logged decision, not a failure
+
+
+@pytest.mark.xfail(strict=True, reason="BUG in run_session.sh: finish() ends with `[ -s skipped_steps.txt ] && ...`, "
+                   "so the driver exits 1 after a fully successful session. Remove this mark when it is fixed.")
+def test_a_clean_session_exits_zero(tmp_path):
+    done, *_ = run_driver(tmp_path, {}, budget_minutes=300)
+    assert done.returncode == 0
