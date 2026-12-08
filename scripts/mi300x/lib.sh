@@ -227,7 +227,7 @@ stop_server() {
   docker exec "$CTR" bash -c "p=\$(cat '$pidf' 2>/dev/null); [ -z \"\$p\" ] && exit 0; kill \$p 2>/dev/null; for i in \$(seq 1 60); do kill -0 \$p 2>/dev/null || exit 0; sleep 1; done; kill -9 \$p 2>/dev/null; exit 0" || true
   docker exec "$CTR" pkill -f -i vllm >/dev/null 2>&1 || true
   sleep 10
-  { echo "--- after stopping '$label' (check that GPU memory was released):"; amd-smi metric -g "$GPU" --mem-usage 2>&1 | head -20
+  { echo "--- after stopping '$label' (check that GPU memory was released):"; rocm-smi -d "$GPU" --showmeminfo vram 2>&1 | head -20   # amd-smi crashes on the MI300X VF
     docker exec "$CTR" bash -c "ps -eo pid,args | grep -i [v]llm" 2>&1 | head -5; } >> "$OUT/session_log.txt" 2>&1
 }
 

@@ -133,3 +133,13 @@ def test_every_launch_gets_the_same_loopback_variables_and_records_them(tmp_path
     for key in ("serve_cmd", "serve_env"):
         assert "VLLM_HOST_IP=127.0.0.1" in header[key] and "GLOO_SOCKET_IFNAME=lo" in header[key]
     assert "VLLM_ROCM_USE_AITER=0" in header["serve_env"]
+
+
+AMD_SMI_CRASH = """echo "AttributeError: 'Namespace' object has no attribute 'partition'" >&2; exit 1"""  # real, on the VF
+
+
+def test_stop_server_reports_gpu_memory_with_rocm_smi(tmp_path):
+    rocm = "printf 'GPU[0]\\t\\t: VRAM Total Used Memory (B): 299687936\\n'"  # real droplet line
+    _, out = run_with_stubs(tmp_path, {"docker": "exit 0", "rocm-smi": rocm, "amd-smi": AMD_SMI_CRASH}, "stop_server x")
+    log = (out / "session_log.txt").read_text()
+    assert "VRAM Total Used Memory (B): 299687936" in log and "AttributeError" not in log
