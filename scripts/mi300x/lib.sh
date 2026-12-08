@@ -44,12 +44,12 @@ need_image() {
   fi
 }
 # header.kv: one key=value per line. Every result file records commit, serve command and image digest from it.
-set_kv() {
-  local key="$1" value="${2//$'\n'/ }"
-  grep -v "^${key}=" "$OUT/header.kv" > "$OUT/header.kv.tmp" 2>/dev/null || true
-  printf '%s=%s\n' "$key" "$value" >> "$OUT/header.kv.tmp"; mv "$OUT/header.kv.tmp" "$OUT/header.kv"
+set_kv() {  # key value [file]
+  local key="$1" value="${2//$'\n'/ }" file="${3:-$OUT/header.kv}"
+  grep -v "^${key}=" "$file" > "$file.tmp" 2>/dev/null || true
+  printf '%s=%s\n' "$key" "$value" >> "$file.tmp"; mv "$file.tmp" "$file"
 }
-header_lines() { sed 's/^/# /; s/=/: /' "$OUT/header.kv"; }   # first '=' only
+header_lines() { sed 's/^/# /; s/=/: /' "${1:-$OUT/header.kv}"; }   # first '=' only
 with_header() { { header_lines; cat; } > "$1"; }               # body on stdin -> file with header on top
 ctr_py() { docker exec -i -w "$CTR_REPO" "$CTR" python3 -; }   # python source on stdin, run in the container
 in_ctr() { docker exec -w "$CTR_REPO" "$CTR" "$@"; }

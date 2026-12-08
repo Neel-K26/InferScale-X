@@ -170,3 +170,18 @@ def test_stop_server_waits_for_gpu_memory_release(tmp_path, readings, expected):
     out_text, out = run_with_stubs(tmp_path, stubs, "launch_server x; stop_server x; echo STOP_RETURNED_$?")
     assert expected in (out / "session_log.txt").read_text()
     assert "STOP_RETURNED_0" in out_text  # never makes the step fail
+
+
+def test_engine_check_headers_record_the_test_environment_versions(tmp_path):
+    # The real 03_engine_check.sh with a stub docker: system Python reports transformers 5.15.0, the venv 5.24.1.
+    docker = ('case "$*" in *"/venv/bin/python -") cat >/dev/null; echo transformers_version=5.24.1; echo numpy_version=2.5.5;; '
+              '*"inspect -f"*) echo true;; *) exit 0;; esac')
+    (tmp_path / "requirements.txt").write_text("torch==0+cpu\ntransformers==5.24.1\n")
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "header.kv").write_text("commit=abc\ntransformers_version=5.15.0\n")
+    _, out = run_with_stubs(tmp_path, {"docker": docker}, f'bash "{TOOLS}/03_engine_check.sh"')
+    for name in ("engine_cuda_test.txt", "engine_default_tests.txt"):
+        text = (out / name).read_text()
+        assert "# transformers_version: 5.24.1\n" in text and "5.15.0" not in text and "# test_environment: venv" in text
+        assert "# commit: abc\n" in text
+    assert "transformers_version=5.15.0" in (out / "header.kv").read_text()  # other steps keep the container's
