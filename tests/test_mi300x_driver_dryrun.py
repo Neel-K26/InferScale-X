@@ -152,3 +152,21 @@ def test_prefix_caching_is_off_in_every_launch_and_the_header_says_why(tmp_path)
     commands = [line for line in out.splitlines() if " vllm serve " in line and not line.startswith("#")]
     assert len(commands) == 2 and all(line.split().count("--no-enable-prefix-caching") == 1 for line in commands)
     assert "prefix_caching=disabled(the fixed prompt set repeats)" in out
+
+
+def vram_stub(tmp_path, readings):
+    """A rocm-smi that returns the given used-byte readings in turn, repeating the last one."""
+    (tmp_path / "readings").write_text("\n".join(str(r) for r in readings) + "\n")
+    return (f'f="{tmp_path}/readings"; v=$(head -1 "$f"); [ "$(wc -l < "$f")" -gt 1 ] && sed -i 1d "$f"; '
+            'printf "GPU[0]\\t\\t: VRAM Total Used Memory (B): %s\\n" "$v"')
+
+
+@pytest.mark.parametrize("readings, expected", [
+    ([299687936, 190788964352, 190788964352, 299687936], "GPU memory released after 'x': 299687936 B in use (299687936 B before launch), after 4 s"),
+    ([299687936, 190788964352], "WARNING: GPU memory NOT released 120 s after stopping 'x': 190788964352 B"),
+], ids=["waits_then_released", "never_released_is_a_warning_not_a_failure"])
+def test_stop_server_waits_for_gpu_memory_release(tmp_path, readings, expected):
+    stubs = {"docker": "exit 0", "rocm-smi": vram_stub(tmp_path, readings)}
+    out_text, out = run_with_stubs(tmp_path, stubs, "launch_server x; stop_server x; echo STOP_RETURNED_$?")
+    assert expected in (out / "session_log.txt").read_text()
+    assert "STOP_RETURNED_0" in out_text  # never makes the step fail

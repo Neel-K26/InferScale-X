@@ -183,6 +183,22 @@ gate_download() {  # wait up to DOWNLOAD_WAIT_MIN, retry once (resumes), then ve
 }
 
 # ---------- vLLM server ----------
+vram_used() {  # bytes, from the HOST's rocm-smi (amd-smi crashes on the MI300X VF); empty if unreadable
+  rocm-smi -d "$GPU" --showmeminfo vram 2>/dev/null | sed -n 's/.*VRAM Total Used Memory (B):[[:space:]]*//p' | head -1 | tr -dc 0-9
+}
+wait_vram_release() {  # label: wait until usage is back within 1 GB of its level before that launch (max 120 s)
+  local before used="" tries=0
+  before="$(cat "$OUT/vram_before_$1" 2>/dev/null)"
+  if [ -z "$before" ]; then log "WARNING: no memory reading from before launch '$1'; cannot confirm GPU memory release"; return 0; fi
+  while [ "$tries" -lt 60 ]; do
+    used="$(vram_used)"
+    if [ -n "$used" ] && [ "$used" -le $((before + 1000000000)) ]; then
+      log "GPU memory released after '$1': $used B in use ($before B before launch), after $((tries * 2)) s of waiting"; return 0
+    fi
+    tries=$((tries + 1)); sleep 2
+  done
+  log "WARNING: GPU memory NOT released 120 s after stopping '$1': ${used:-unreadable} B in use ($before B before launch)"
+}
 compose_serve_cmd() {  # [VAR=value ...] -> SERVE_CMD, the one full command line used for every server launch
   local -a envs=( "$@" "${FIXED_SERVER_ENV[@]}" )
   # Prefix caching off: the fixed prompt set repeats, so cached prefixes would flatter later runs.
@@ -201,6 +217,7 @@ launch_server() {  # label [VAR=value ...]; 0 = ready, 1 = failed
   # The image may set its own VLLM_/ROCm variables; "defaults" means defaults of this image, so record them.
   set_kv container_env "$(docker exec "$CTR" env 2>/dev/null | grep -E '^(VLLM|HIP|ROCM|HSA|AITER|PYTORCH)' | sort | tr '\n' ' ')"
   local cold=true; [ -e "$OUT/.server_started_once" ] && cold=false; touch "$OUT/.server_started_once"
+  vram_used > "$OUT/vram_before_$label"
   log "launching server '$label' (cold start: $cold): $cmd"
   local t0 now; t0=$(date +%s.%N)
   docker exec -d -w "$CTR_REPO" "$CTR" bash -c "echo \$\$ > '$pidf'; exec $cmd > '$logf' 2>&1"
@@ -227,7 +244,7 @@ stop_server() {
   local label="$1" pidf; pidf="$(ctr_path "$OUT/server_${label}.pid")"
   docker exec "$CTR" bash -c "p=\$(cat '$pidf' 2>/dev/null); [ -z \"\$p\" ] && exit 0; kill \$p 2>/dev/null; for i in \$(seq 1 60); do kill -0 \$p 2>/dev/null || exit 0; sleep 1; done; kill -9 \$p 2>/dev/null; exit 0" || true
   docker exec "$CTR" pkill -f -i vllm >/dev/null 2>&1 || true
-  sleep 10
+  wait_vram_release "$label"   # before any next launch; a force-killed EngineCore is not a failure
   { echo "--- after stopping '$label' (check that GPU memory was released):"; rocm-smi -d "$GPU" --showmeminfo vram 2>&1 | head -20   # amd-smi crashes on the MI300X VF
     docker exec "$CTR" bash -c "ps -eo pid,args | grep -i [v]llm" 2>&1 | head -5; } >> "$OUT/session_log.txt" 2>&1
 }
