@@ -7,6 +7,7 @@ Localhost only, no GPU, nothing downloaded. NOT covered: every shell script, doc
 
 import json
 import math
+import os
 import struct
 import subprocess
 import sys
@@ -223,3 +224,24 @@ def test_power_parser_prefers_socket_power_and_reads_units_or_strings():
     assert power_sampler.find_watts(amd)[0] == 412.0  # not the 750 W cap that comes first
     assert power_sampler.find_watts({"card0": {"Average Graphics Package Power (W)": "350.5"}})[0] == 350.5
     assert power_sampler.find_watts({"gpu": 0, "temperature": {"value": 50}}) is None
+
+
+def test_power_sampler_tries_amd_smi_once_then_uses_rocm_smi_for_the_rest_of_the_run(tmp_path):
+    # Stubs replay the MI300X VF exactly: amd-smi crashes, rocm-smi answers with the droplet's real JSON.
+    real = '{"card0": {"Current Socket Graphics Package Power (W)": "132.0"}}'
+    crash = """echo "AttributeError: 'Namespace' object has no attribute 'partition'" >&2; exit 1"""
+    for name, body in (("amd-smi", crash), ("rocm-smi", f"echo '{real}'")):
+        (tmp_path / name).write_text(f'#!/usr/bin/env bash\necho {name} >> "{tmp_path}/calls"\n{body}\n')
+        (tmp_path / name).chmod(0o755)
+    (tmp_path / "header.kv").write_text("commit=test\n")
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    sampler = subprocess.Popen([sys.executable, str(TOOLS / "power_sampler.py"), "--out", str(tmp_path / "p.csv"),
+                                "--interval", "0.05", "--header-kv", str(tmp_path / "header.kv")], env=env)
+    time.sleep(0.8)
+    sampler.terminate()
+    sampler.wait(timeout=10)
+    calls = (tmp_path / "calls").read_text().split()
+    lines = (tmp_path / "p.csv").read_text().splitlines()
+    rows = [line.split(",") for line in lines if not line.startswith("#") and not line.startswith("epoch_s")]
+    assert calls.count("amd-smi") == 1 and calls.count("rocm-smi") == len(rows) + 1 and len(rows) >= 3
+    assert all(row[1] == "132.0" for row in rows) and "# power_command: rocm-smi -d 0 --showpower --json" in lines
