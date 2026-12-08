@@ -1,0 +1,55 @@
+{
+ "header": {
+  "run_id": "20261208T085444Z",
+  "kernel": "Linux 6.8.0-138-generic",
+  "gpu_index": "0",
+  "gpu_name": "AMD Instinct MI300X VF",
+  "commit": "cc926bb03abe5f0f65d15596e9d4de5925cd73a1",
+  "branch": "master",
+  "dirty_files": "0",
+  "image_tag": "vllm/vllm-openai-rocm@sha256:bb44b39aea26798cce43030a98bf48efd0322ca7147367db86e38b96bd80f0e7",
+  "image_id": "sha256:bb44b39aea26798cce43030a98bf48efd0322ca7147367db86e38b96bd80f0e7",
+  "image_repo_digests": "[\"vllm/vllm-openai-rocm@sha256:bb44b39aea26798cce43030a98bf48efd0322ca7147367db86e38b96bd80f0e7\"]",
+  "amd_smi": "AMDSMI Tool: 26.5.0+2b22ab01 | AMDSMI Library version: 26.5.0 | ROCm version: 7.14.0 | amdgpu version: 6.19.14.31400000 | ionic version: N/A",
+  "prompts_sha256": "d7c1c01fa0ba72dd66377c5f34ae2f7afa3ab8d4e12aef01c6bca5b088195b9c",
+  "workload": "requests=128 max_tokens=128 temperature=0 ignore_eos=true concurrencies='1 4 16 64' repeats=3 prefix_caching=disabled(the fixed prompt set repeats)",
+  "serve_env": "n/a",
+  "python_container": "3.12.13",
+  "torch_version": "2.11.0+gitd0c8b1f",
+  "vllm_version": "0.27.1",
+  "transformers_version": "5.15.0",
+  "huggingface_hub_version": "1.27.0",
+  "torch_hip": "7.2.53211",
+  "rocm_container": "7.2.3",
+  "serve_cmd": "PLANNED, not started yet: env HF_HUB_OFFLINE=1 VLLM_HOST_IP=127.0.0.1 GLOO_SOCKET_IFNAME=lo vllm serve /work/results/raw/_cache/models/qwen2.5-7b --served-model-name qwen7b --dtype bfloat16 --max-model-len 2048 --host 127.0.0.1 --port 8001 --seed 0 --no-enable-prefix-caching"
+ },
+ "written_at_epoch": 1796720101.5910044,
+ "formula": "tokens_per_s = BW / (W + K * ctx)",
+ "W_bytes": 14141245440,
+ "K_bytes_per_context_token": 57344,
+ "ctx": 100,
+ "denominator_bytes": 14146979840,
+ "W_matches_hub_metadata_check": true,
+ "predictions": {
+  "published_peak (NOT VERIFIED)": {
+   "bytes_per_s": 5300000000000.0,
+   "tokens_per_s": 374.638266254856,
+   "ms_per_token": 2.669241479245283
+  },
+  "measured_copy": {
+   "bytes_per_s": 3932896954291.388,
+   "tokens_per_s": 278.0025842103263,
+   "ms_per_token": 3.597088864625221
+  }
+ },
+ "assumptions": [
+  "decoding is memory-bound",
+  "every non-embedding weight is read once per token, in BF16, with no reuse",
+  "KV cache and activations add little",
+  "launch overhead, sampling and scheduling are ignored",
+  "one GPU, no tensor parallelism",
+  "vLLM serves BF16",
+  "copy bandwidth counts reads and writes, but decoding mostly reads"
+ ],
+ "note": "the published peak is the author's recollection of AMD's specification and must be verified"
+}
