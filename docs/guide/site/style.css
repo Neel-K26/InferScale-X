@@ -1,21 +1,26 @@
-/* "Lab notebook": ruled paper in light, slate in dark, serif headings, monospace numbers.
-   Two accents only: teal for the current step, amber for values that differ (always with a ≠ sign too). */
+/* "Lab notebook": warm off-white paper in light, cliff grey in dark, serif headings, monospace numbers.
+   Base colours: turf green #4C7338, storm turquoise #1E6E6B, puffin orange #E65217, cliff grey #3D3F42,
+   darkened or lightened where needed for contrast. Turquoise marks the current step, orange marks values that
+   differ (always with a ≠ sign too), green marks measured results. */
 :root {
   color-scheme: light;
-  --page: #f2eee3; --surface: #faf7ef; --ink: #20242c; --muted: #5c6270; --rule: #d9d2bf;
-  --now: #008a6e; --now-wash: #d9efe7; --differs: #b45309; --differs-wash: #fbe9d2;
+  --page: #f5f0e6; --surface: #fdfaf3; --ink: #3d3f42; --muted: #5b5e62; --rule: #85827a;
+  --now: #1e6e6b; --now-wash: #dcebe9; --differs: #e65217; --differs-text: #9c370e; --differs-wash: #fdeee4;
+  --measured: #4c7338; --on-measured: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --page: #0d1117; --surface: #131820; --ink: #e6e2d8; --muted: #9aa1ad; --rule: #2c3442;
-    --now: #14a08f; --now-wash: #12332f; --differs: #c9781a; --differs-wash: #3a2a12;
+    --page: #2e3032; --surface: #3d3f42; --ink: #f2efe8; --muted: #c6c7c4; --rule: #9a9ca0;
+    --now: #6cc9c4; --now-wash: #2a4a4a; --differs: #ff8f5c; --differs-text: #ffab85; --differs-wash: #54392e;
+    --measured: #a8cf8f; --on-measured: #22301a;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0d1117; --surface: #131820; --ink: #e6e2d8; --muted: #9aa1ad; --rule: #2c3442;
-  --now: #14a08f; --now-wash: #12332f; --differs: #c9781a; --differs-wash: #3a2a12;
+  --page: #2e3032; --surface: #3d3f42; --ink: #f2efe8; --muted: #c6c7c4; --rule: #9a9ca0;
+  --now: #6cc9c4; --now-wash: #2a4a4a; --differs: #ff8f5c; --differs-text: #ffab85; --differs-wash: #54392e;
+  --measured: #a8cf8f; --on-measured: #22301a;
 }
 
 * { box-sizing: border-box; }
@@ -28,7 +33,7 @@ a { color: inherit; text-decoration-color: var(--now); text-underline-offset: 3p
 code, pre, .numbers { font-family: ui-monospace, "DejaVu Sans Mono", Menlo, monospace; font-size: 0.86em; }
 button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 0.35rem 0.9rem; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--now); }
-button:disabled { opacity: 0.4; cursor: default; }
+button:disabled { color: var(--muted); border-style: dashed; cursor: default; }
 :focus-visible { outline: 2px solid var(--now); outline-offset: 2px; }
 
 .top { display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 1.2rem; border-bottom: 3px double var(--rule); }
@@ -58,9 +63,9 @@ svg .cell { fill: none; stroke: var(--rule); }
 svg .fresh .cell { fill: var(--now-wash); stroke: var(--now); stroke-width: 1.5; }
 svg .fresh .name { font-weight: 700; }
 svg .row .cell.marked { fill: var(--differs-wash); stroke: var(--differs); stroke-width: 1.5; }
-svg .differs { fill: var(--differs); font-weight: 700; }
+svg .differs { fill: var(--differs-text); font-weight: 700; }
 svg .hidden .cell { stroke-dasharray: 3 4; fill: none; stroke: var(--rule); }
-svg .hidden .name { fill: var(--muted); opacity: 0.55; }
+svg .hidden .name { fill: var(--muted); font-style: italic; }
 
 .code pre { margin: 0; overflow-x: auto; line-height: 1.7; }
 .line { display: block; white-space: pre; border-left: 3px solid transparent; padding-left: 0.3rem; }
@@ -68,7 +73,7 @@ svg .hidden .name { fill: var(--muted); opacity: 0.55; }
 .line.gap, .ln { color: var(--muted); }
 .ln { margin-right: 0.6rem; }
 
-.card { position: sticky; top: 0.8rem; }
+.card { position: sticky; top: 0; }
 .notice { border-left: 4px solid var(--differs); background: var(--differs-wash); padding: 0.5rem 0.8rem; margin: 0.8rem 0; border-radius: 0 4px 4px 0; }
 .notice p { margin: 0.2rem 0 0; }
 .buttons { display: flex; justify-content: space-between; margin-top: 1rem; }
@@ -82,11 +87,12 @@ tr.fresh { background: var(--now-wash); }
 tr.fresh th { font-weight: 700; }
 .numbers { white-space: pre; }
 
-.timebar { position: sticky; bottom: 0; background: var(--page); padding: 0.7rem 0 0.3rem; border-top: 1px solid var(--rule); margin-top: 1rem; z-index: 1; }
+.timebar { padding: 0.5rem 0 0.1rem; border-top: 1px solid var(--rule); }
+.timebar:empty { display: none; }
 .timeline { display: flex; gap: 0.35rem; list-style: none; margin: 0; padding: 0; }
 .timeline li { flex: 1; min-width: 0; }
 .timeline a { display: block; text-decoration: none; border-top: 4px solid var(--rule); padding-top: 0.3rem; }
-.timeline .seen a { border-top-color: var(--muted); }
+.timeline .seen a { border-top-color: var(--ink); }
 .timeline a[aria-current] { border-top-color: var(--now); background: var(--now-wash); }
 .timeline b { font-family: Georgia, serif; margin: 0 0.35rem 0 0.2rem; }
 .timeline span { font-size: 0.75rem; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 0.2rem; }
@@ -100,8 +106,19 @@ article img { max-width: 100%; background: #ffffff; border-radius: 4px; }
 summary { cursor: pointer; color: var(--muted); }
 .ref { margin-right: 0.7rem; font-size: 0.85rem; }
 .tag { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; border: 1px solid var(--rule); border-radius: 3px; padding: 0 0.3rem; color: var(--muted); white-space: nowrap; }
-.tag-measured { border-color: var(--differs); color: var(--ink); }
+.tag-measured { border-color: var(--measured); background: var(--measured); color: var(--on-measured); }
 .tag-computed { border-color: var(--now); color: var(--ink); }
+
+/* On a desktop-sized window the page itself does not scroll: the lesson scrolls, and the timeline has its own
+   row underneath, so it never covers anything. Small windows keep ordinary page scrolling. */
+.content { min-width: 0; }
+@media (min-width: 761px) and (min-height: 500px) {
+  body { display: flex; flex-direction: column; height: 100vh; }
+  .frame { flex: 1; min-height: 0; width: 100%; grid-template-rows: minmax(0, 1fr); padding-bottom: 0.5rem; }
+  nav { overflow-y: auto; }
+  .content { display: flex; flex-direction: column; min-height: 0; }
+  main { flex: 1; min-height: 0; overflow-y: auto; padding-right: 0.5rem; }
+}
 
 @media (max-width: 1150px) { .stage { grid-template-columns: minmax(0, 1fr); } .card { position: static; order: -1; } }
 @media (max-width: 760px) { .frame { grid-template-columns: minmax(0, 1fr); } .timeline span { display: none; } }

@@ -154,8 +154,10 @@ if (typeof document !== "undefined") {
 
   function render() {
     const route = parseRoute(window.location.hash, lessons);
-    const main = document.getElementById("main");
+    const main = document.getElementById("main"), timebar = document.getElementById("timebar");
     if (route.id === null) {
+      timebar.replaceChildren();
+      main.dataset.lesson = "";
       moduleList(null);
       main.replaceChildren(el("div", { class: "intro" }, el("h1", {}, "Study guide"),
         el("p", {}, "Each written module steps through one part of the engine, with values computed by the real code."),
@@ -179,8 +181,9 @@ if (typeof document !== "undefined") {
       el("div", { class: "stage" },
         el("div", { class: "centre" }, el("figure", { class: "diagram" }, diagram(lesson, step)), codePanel(lesson, step)),
         stepCard(lesson, step)),
-      tracker(lesson, step), el("div", { class: "timebar" }, timeline, el("p", { class: "small" }, "← and → keys move between steps. Steps seen: " + loadSeen(lesson.id).size + " of " + total + ".")),
-      reading(lesson));
+      tracker(lesson, step), reading(lesson));
+    timebar.replaceChildren(timeline, el("p", { class: "small" }, "← and → keys move between steps. Steps seen: " + loadSeen(lesson.id).size + " of " + total + "."));
+    if (!same) main.scrollTop = 0;  // between steps the scroll position is kept
     if (same) [...main.querySelectorAll("details")].forEach((d, i) => { d.open = open[i]; });
     if (focused === "back" || focused === "next") {
       const button = document.getElementById(focused);
