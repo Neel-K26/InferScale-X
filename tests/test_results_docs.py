@@ -32,7 +32,7 @@ def test_published_files_carry_no_identifiers_or_secrets():
 
 
 def test_cleaning_removes_what_it_should():
-    dirty = "# host: 0\nhost=abc\nip 203.0.113.7 local 127.0.0.1\nid f60074b5-0000-1000-800d-a554af185d3d\nkeep\n"
+    dirty = "# host: 0\nhost=abc\nip 203.0.113.7 local 127.0.0.1\nid 00000000-0000-0000-0000-000000000000\nkeep\n"
     assert make_results.clean(dirty) == "ip [ip removed] local 127.0.0.1\nid [id removed]\nkeep\n"
 
 
