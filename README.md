@@ -136,3 +136,5 @@ memory, not on a small laptop:
 - One GPU: nothing multi-GPU or distributed.
 - No sampling, end-of-sequence stopping, padding or unequal-length batches.
 - The paged cache has not run on a GPU, and the engine has not been benchmarked.
+
+License: MIT
