@@ -177,7 +177,8 @@ gate_download() {  # wait up to DOWNLOAD_WAIT_MIN, retry once (resumes), then ve
 # ---------- vLLM server ----------
 compose_serve_cmd() {  # [VAR=value ...] -> SERVE_CMD, the one full command line used for every server launch
   local -a envs=( "$@" "HF_HUB_OFFLINE=1" )
-  local -a serve=( vllm serve "$MODEL_7B_DIR" --served-model-name "$SERVED_NAME" --dtype bfloat16 --max-model-len 2048 --port "$PORT" --seed 0 )
+  # Loopback only: the container uses host networking, so any other address would expose an unauthenticated API.
+  local -a serve=( vllm serve "$MODEL_7B_DIR" --served-model-name "$SERVED_NAME" --dtype bfloat16 --max-model-len 2048 --host 127.0.0.1 --port "$PORT" --seed 0 )
   # shellcheck disable=SC2206
   [ -n "${SERVE_EXTRA:-}" ] && serve+=( $SERVE_EXTRA )
   SERVE_CMD="env ${envs[*]} ${serve[*]}"

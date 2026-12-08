@@ -78,3 +78,11 @@ def test_a_clean_session_exits_zero(tmp_path):
     # Regression test: finish() used to end with a failed `[ -s skipped_steps.txt ]` test, so this exited 1.
     done, *_ = run_driver(tmp_path, {}, budget_minutes=300)
     assert done.returncode == 0
+
+
+@pytest.mark.parametrize("extra", [(), ("VLLM_ROCM_USE_AITER=1",)], ids=["baseline", "with_env"])
+def test_serve_command_listens_on_loopback_only(extra):
+    # Calls the real compose_serve_cmd: the container uses host networking, so the API must not be public.
+    script = f'source "{TOOLS}/lib.sh"; compose_serve_cmd {" ".join(extra)}; printf "%s" "$SERVE_CMD"'
+    command = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True).stdout.split()
+    assert command.count("--host") == 1 and command[command.index("--host") + 1] == "127.0.0.1"

@@ -59,7 +59,8 @@ overlap the runs. Step 4 adds only an idle reading and the final summary.
   and `startup_<label>_lines.txt` and is **never part of any throughput figure**. The first launch of the
   session is marked `cold_start: true`. Throughput timing starts when the first measured request is sent.
 - vLLM flags, identical in every launch: `--served-model-name qwen7b --dtype bfloat16 --max-model-len 2048
-  --port 8000 --seed 0`. Only the AITER variable differs between launches.
+  --host 127.0.0.1 --port 8000 --seed 0`. Only the AITER variable differs between launches. The API listens on loopback
+  only (host networking would otherwise expose it).
 
 ## C5 prediction (written before any server starts)
 
