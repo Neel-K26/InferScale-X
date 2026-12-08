@@ -1,5 +1,6 @@
 # Engine vs Hugging Face on Qwen2.5-0.5B: earlier cloud runs, extracted from their logs
 
+3 prompts, 32 greedy new tokens each (NEW_TOKENS in tests/test_qwen.py, which the other two files reuse).
 Criteria (from the test files): BF16 logits exact; FP32 atol = rtol = 1e-5; greedy token IDs identical.
 
 | run | test file | dtype | english | code | chinese | whole run (all 6 cases) |
