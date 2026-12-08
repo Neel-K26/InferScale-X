@@ -15,3 +15,20 @@ Environments as recorded:
 - CPU, paged: Python 3.12.3, torch 2.15.0+cpu, transformers 5.24.1
 - CPU, dense: Python 3.12.3 (pytest's platform line); torch and transformers versions are not recorded in that log
 - NVIDIA L4: torch 2.14.1+cu130, transformers 5.24.1, Python 3.12.3, GPU and driver NVIDIA L4, 580.126.20, 23034 MiB
+
+## NVIDIA L4, per case and mode (from the run's output)
+
+| dtype | prompt | mode | result of case | first step differing at all | first step outside tolerance | max abs logit diff | token IDs match |
+|---|---|---|---|---|---|---|---|
+| bf16 | english | cached | PASS | None | None | 0.000e+00 | True |
+| bf16 | english | uncached | PASS | None | None | 0.000e+00 | True |
+| bf16 | code | cached | PASS | None | None | 0.000e+00 | True |
+| bf16 | code | uncached | PASS | None | None | 0.000e+00 | True |
+| bf16 | chinese | cached | PASS | None | None | 0.000e+00 | True |
+| bf16 | chinese | uncached | PASS | None | None | 0.000e+00 | True |
+| fp32 | english | cached | FAIL | 0 | 8 | 2.003e-05 | True |
+| fp32 | english | uncached | FAIL | 0 | 7 | 3.719e-05 | True |
+| fp32 | code | cached | FAIL | 0 | 9 | 1.478e-05 | True |
+| fp32 | code | uncached | FAIL | 0 | 4 | 3.052e-05 | True |
+| fp32 | chinese | cached | FAIL | 0 | 15 | 1.574e-05 | True |
+| fp32 | chinese | uncached | FAIL | 0 | 12 | 2.670e-05 | True |

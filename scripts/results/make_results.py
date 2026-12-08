@@ -2,6 +2,7 @@
 
   python scripts/results/make_results.py collect   raw files under results/raw/ (git-ignored, laptop only)
                                                     -> small, sanitised files under docs/results/
+  python scripts/results/make_results.py allocator  run the allocator simulation -> docs/results/allocator_study.md
   python scripts/results/make_results.py doc       docs/results/ -> docs/mi300x_results.md
 
 `doc` reads only committed files, copies their tables verbatim and fails if a statement it makes is not
@@ -59,6 +60,48 @@ def cases(log):
     return result
 
 
+def per_case_rows(log):
+    """[((dtype, prompt), (mode, first differing, first outside tolerance, max diff, IDs match))] from a GPU test log."""
+    current, rows = None, []
+    for line in log.splitlines():
+        found = re.search(r"::\w+\[(bf16|fp32)-(\w+)\]", line)
+        if found:
+            current = found.groups()
+        summary = re.match(r"  (cached|uncached): first step differing at all: (\S+); first step outside tolerance: (\S+); "
+                           r"max \|logit diff\| (\S+); token IDs match: (\w+)", line)
+        if summary:
+            rows.append((current, summary.groups()))
+    return rows
+
+
+PER_CASE_HEAD = ["| dtype | prompt | mode | result of case | first step differing at all | first step outside tolerance | "
+                 "max abs logit diff | token IDs match |", "|---|---|---|---|---|---|---|---|"]
+
+
+def per_case_table(log):
+    verdict = cases(log)
+    return PER_CASE_HEAD + [f"| {d} | {p} | {mode} | {verdict[d, p]} | {a} | {b} | {diff} | {ids} |"
+                            for (d, p), (mode, a, b, diff, ids) in per_case_rows(log)]
+
+
+def allocator():
+    """Re-run the allocator simulation (pure Python bookkeeping on an INVENTED workload) and save its table."""
+    sys.path.insert(0, str(ROOT))
+    from scripts import measure_fragmentation as m
+
+    rows = ["# Allocator study: output of scripts/measure_fragmentation.py", "",
+            "**The workload is invented** (prompt and output lengths each uniform in 1-128). A simulation of block",
+            "bookkeeping only: no tensors, no model, no timings.", "",
+            f"{m.environment()}; pool {m.POOL_SLOTS} slots; maximum length {m.MAX_LENGTH}; {m.STEPS} steps, first {m.WARMUP} discarded; "
+            f"means over seeds {list(m.SEEDS)}; admission headroom {', '.join(f'{h}%' for h in m.HEADROOMS)}.", "",
+            "| Headroom | Allocator | Completed | Goodput (tokens/step) | Evictions | Internal fragmentation | Utilisation | Running |",
+            "|---|---|---|---|---|---|---|---|"]
+    rows += [f"| {h}% | {label} | {v['completed']:.1f} | {v['goodput']:.2f} | {v['evictions']:.1f} | "
+             f"{v['internal_fragmentation']:.1%} | {v['utilisation']:.1%} | {v['running']:.1f} |" for h, label, v in m.measure()]
+    write("allocator_study.md", "\n".join(rows))
+    print("wrote docs/results/allocator_study.md")
+
+
 def collect():
     session = Path(sorted(glob.glob(str(ROOT / "results/raw/mi300x_session1/results/raw/mi300x/*/")))[-1])
     c6 = Path(sorted(glob.glob(str(ROOT / "results/raw/mi300x_c6_copy/mi300x_c6/*/")))[-1])
@@ -91,15 +134,6 @@ def collect():
 
     # C1: per-case results of the GPU test, and what the environment really was.
     log = (session / "engine_cuda_test.txt").read_text()
-    verdict, current, rows = cases(log), None, []
-    for line in log.splitlines():
-        found = re.search(r"::\w+\[(bf16|fp32)-(\w+)\]", line)
-        if found:
-            current = found.groups()
-        summary = re.match(r"  (cached|uncached): first step differing at all: (\S+); first step outside tolerance: (\S+); "
-                           r"max \|logit diff\| (\S+); token IDs match: (\w+)", line)
-        if summary:
-            rows.append((current, summary.groups()))
     header = dict(l.split(": ", 1) for l in log.splitlines() if l.startswith("# ") and ": " in l)
     installed = re.search(r"Successfully installed .*?\btransformers-([\d.]+)", (session / "engine_pip.log").read_text()).group(1)
     default = [l for l in (session / "engine_default_tests.txt").read_text().splitlines() if " passed" in l][-1]
@@ -107,10 +141,8 @@ def collect():
              f"- torch in the test environment: {header['# torch_version']}",
              f"- transformers recorded in the file header: {header['# transformers_version']} (the container's system Python: WRONG for these tests)",
              f"- transformers installed by pip into the test environment: {installed}",
-             f"- default tests in the same environment: {default.strip('= ')}", "",
-             "| dtype | prompt | mode | result of case | first step differing at all | first step outside tolerance | max abs logit diff | token IDs match |",
-             "|---|---|---|---|---|---|---|---|"]
-    table += [f"| {d} | {p} | {mode} | {verdict[d, p]} | {a} | {b} | {diff} | {ids} |" for (d, p), (mode, a, b, diff, ids) in rows]
+             f"- default tests in the same environment: {default.strip('= ')}", ""]
+    table += per_case_table(log)
     write("mi300x_session1/c1_engine_check.md", "\n".join(table))
 
     # The earlier cloud runs of the same comparison (CPU and NVIDIA L4).
@@ -131,6 +163,8 @@ def collect():
               f"- CPU, paged: Python {paged.group(1)}, torch {paged.group(2)}, transformers {paged.group(3)}",
               "- CPU, dense: Python 3.12.3 (pytest's platform line); torch and transformers versions are not recorded in that log",
               f"- NVIDIA L4: torch {gpu['torch'].strip()}, transformers {gpu['transformers'].strip()}, Python {gpu['python'].strip()}, GPU and driver {gpu['GPU, driver'].strip()}"]
+    table += ["", "## NVIDIA L4, per case and mode (from the run's output)", ""]
+    table += per_case_table((raw / "qwen_cuda_run.txt").read_text())
     if "Python 3.12.3" not in (raw / "qwen_run.txt").read_text():
         raise SystemExit("the CPU dense log does not show Python 3.12.3")
     write("engine_vs_hf.md", clean("\n".join(table)))
@@ -249,6 +283,8 @@ def build_doc():
 if __name__ == "__main__":
     if sys.argv[1:] == ["collect"]:
         collect()
+    elif sys.argv[1:] == ["allocator"]:
+        allocator()
     elif sys.argv[1:] == ["doc"]:
         DOC.write_text(build_doc())
         print("wrote", DOC.relative_to(ROOT))
