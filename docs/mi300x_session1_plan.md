@@ -60,7 +60,8 @@ overlap the runs. Step 4 adds only an idle reading and the final summary.
   session is marked `cold_start: true`. Throughput timing starts when the first measured request is sent.
 - vLLM flags, identical in every launch: `--served-model-name qwen7b --dtype bfloat16 --max-model-len 2048
   --host 127.0.0.1 --port 8000 --seed 0`. Only the AITER variable differs between launches. The API listens on loopback
-  only (host networking would otherwise expose it).
+  only (host networking would otherwise expose it). Every launch also sets `VLLM_HOST_IP=127.0.0.1` and
+  `GLOO_SOCKET_IFNAME=lo` (this droplet's hostname is `0`, which resolves to 0.0.0.0).
 
 ## C5 prediction (written before any server starts)
 

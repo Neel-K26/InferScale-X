@@ -9,6 +9,7 @@ DOES NOT PROVE: that any real step script works (none is run); anything about do
 time-out path is exercised); or that the stubs behave like the real tools.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -103,3 +104,32 @@ def test_result_header_carries_the_host_gpu_name(tmp_path, rocm_smi, expected):
     script = f'source "{TOOLS}/lib.sh"; init_out; record_static_header; header_lines'
     header = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True).stdout
     assert f"# gpu_name: {expected}\n" in header  # header_lines is what every result file starts with
+
+
+def run_with_stubs(tmp_path, stub_bodies, script, extra_env=()):
+    """Source the real lib.sh with stub commands first on PATH and run `script`. Returns (stdout, OUT folder)."""
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for name, body in {"sleep": "exit 0", **stub_bodies}.items():
+        (stubs / name).write_text(f"#!/usr/bin/env bash\n{body}\n")
+        (stubs / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}", "REPO": str(tmp_path), "OUT": str(tmp_path / "out"),
+           "IMAGE": "stub/image:test", "RUN_ID": "t", "GPU": "0", **dict(extra_env)}
+    done = subprocess.run(["bash", "-c", f'source "{TOOLS}/lib.sh"; init_out; {script}'], env=env, capture_output=True,
+                          text=True, check=True, timeout=60)
+    return done.stdout, tmp_path / "out"
+
+
+def test_every_launch_gets_the_same_loopback_variables_and_records_them(tmp_path):
+    # The real launch_server, with a stub docker (so "ready" immediately): baseline, AITER on, AITER off.
+    script = "launch_server base; launch_server on VLLM_ROCM_USE_AITER=1; launch_server off VLLM_ROCM_USE_AITER=0"
+    _, out = run_with_stubs(tmp_path, {"docker": "exit 0"}, script)
+    commands = {label: (out / f"serve_cmd_{label}.txt").read_text().split() for label in ("base", "on", "off")}
+    for command in commands.values():
+        assert "VLLM_HOST_IP=127.0.0.1" in command and "GLOO_SOCKET_IFNAME=lo" in command
+    strip = lambda c: [part for part in c if not part.startswith("VLLM_ROCM_USE_AITER=")]
+    assert strip(commands["base"]) == strip(commands["on"]) == strip(commands["off"])  # only AITER differs
+    header = json.loads((out / "startup_off.json").read_text())["header"]  # what a result file records
+    for key in ("serve_cmd", "serve_env"):
+        assert "VLLM_HOST_IP=127.0.0.1" in header[key] and "GLOO_SOCKET_IFNAME=lo" in header[key]
+    assert "VLLM_ROCM_USE_AITER=0" in header["serve_env"]

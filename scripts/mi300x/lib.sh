@@ -28,6 +28,9 @@ MODEL_7B_REV="d149729398750b98c0af14eb82c78cfe92750796"
 CTR_REPO=/work                            # the repo is mounted here inside the container
 MODEL_7B_DIR="$CTR_REPO/results/raw/_cache/models/qwen2.5-7b"
 SCRIPTS="scripts/mi300x"                  # relative to /work inside the container
+# Set on EVERY server launch, identical for all configurations. VLLM_HOST_IP keeps vLLM's internal rendezvous
+# on loopback; GLOO_SOCKET_IFNAME stops Gloo resolving the hostname (this droplet's is "0" -> 0.0.0.0).
+FIXED_SERVER_ENV=( HF_HUB_OFFLINE=1 VLLM_HOST_IP=127.0.0.1 GLOO_SOCKET_IFNAME=lo )
 
 # ---------- logging and the header file ----------
 init_out() { mkdir -p "$OUT" "$CACHE"; touch "$OUT/session_log.txt" "$OUT/header.kv"; }
@@ -181,7 +184,7 @@ gate_download() {  # wait up to DOWNLOAD_WAIT_MIN, retry once (resumes), then ve
 
 # ---------- vLLM server ----------
 compose_serve_cmd() {  # [VAR=value ...] -> SERVE_CMD, the one full command line used for every server launch
-  local -a envs=( "$@" "HF_HUB_OFFLINE=1" )
+  local -a envs=( "$@" "${FIXED_SERVER_ENV[@]}" )
   # Loopback only: the container uses host networking, so any other address would expose an unauthenticated API.
   local -a serve=( vllm serve "$MODEL_7B_DIR" --served-model-name "$SERVED_NAME" --dtype bfloat16 --max-model-len 2048 --host 127.0.0.1 --port "$PORT" --seed 0 )
   # shellcheck disable=SC2206
@@ -193,7 +196,7 @@ launch_server() {  # label [VAR=value ...]; 0 = ready, 1 = failed
   local logf pidf; logf="$(ctr_path "$OUT/server_${label}.log")"; pidf="$(ctr_path "$OUT/server_${label}.pid")"
   compose_serve_cmd "$@"; local cmd="$SERVE_CMD"
   printf '%s\n' "$cmd" > "$OUT/serve_cmd_${label}.txt"
-  set_kv serve_cmd "$cmd"; set_kv serve_env "${*:-none (vLLM defaults)}"; set_kv server_label "$label"
+  set_kv serve_cmd "$cmd"; set_kv serve_env "this launch: ${*:-nothing extra (vLLM defaults)} | every launch: ${FIXED_SERVER_ENV[*]}"; set_kv server_label "$label"
   # The image may set its own VLLM_/ROCm variables; "defaults" means defaults of this image, so record them.
   set_kv container_env "$(docker exec "$CTR" env 2>/dev/null | grep -E '^(VLLM|HIP|ROCM|HSA|AITER|PYTORCH)' | sort | tr '\n' ' ')"
   local cold=true; [ -e "$OUT/.server_started_once" ] && cold=false; touch "$OUT/.server_started_once"
