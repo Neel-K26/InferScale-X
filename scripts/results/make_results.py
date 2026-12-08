@@ -102,6 +102,22 @@ def allocator():
     print("wrote docs/results/allocator_study.md")
 
 
+def aiter_lines(session):
+    """What each server log says about RMSNorm kernel choice and which AITER modules it imported."""
+    rows = ["# RMSNorm and AITER in the session 1 server logs (extracted from server_<launch>.log)", "",
+            "The priority list is the order of preference vLLM printed after applying platform defaults. These lines do not",
+            "show which kernel ran on any particular call.", "",
+            "| launch | IR op priority printed by vLLM | AITER modules whose import was logged |", "|---|---|---|"]
+    for path in sorted(session.glob("server_*.log")):
+        log = path.read_text()
+        priority = set(re.findall(r"Final IR op priority after setting platform defaults: IrOpPriorityConfig\(([^)]*)\)", log))
+        if len(priority) != 1:
+            raise SystemExit(f"{path.name}: expected one distinct priority line, found {priority}")
+        modules = sorted(set(re.findall(r"\[aiter\] import \[(\w+)\]", log)))
+        rows.append(f"| {path.stem.removeprefix('server_')} | `{priority.pop()}` | {', '.join(modules) or 'none'} |")
+    write("mi300x_session1/aiter_rmsnorm_log_lines.md", "\n".join(rows))
+
+
 def collect():
     session = Path(sorted(glob.glob(str(ROOT / "results/raw/mi300x_session1/results/raw/mi300x/*/")))[-1])
     c6 = Path(sorted(glob.glob(str(ROOT / "results/raw/mi300x_c6_copy/mi300x_c6/*/")))[-1])
@@ -117,6 +133,7 @@ def collect():
         data = json.loads((source / name).read_text())
         data.get("header", {}).pop("host", None)
         write(f"{target}/{name}", clean(json.dumps(data, indent=1)))
+    aiter_lines(session)
     write("mi300x_session1/inventory.txt", inventory((session / "inventory.txt").read_text()))
 
     # Power: how many 1 Hz samples fell inside each measured run.
