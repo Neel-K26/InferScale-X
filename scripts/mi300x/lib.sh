@@ -119,8 +119,13 @@ start_container() {  # two tries; ASSUMES these ROCm docker flags are valid on t
 }
 ensure_container() { [ "$(docker inspect -f '{{.State.Running}}' "$CTR" 2>/dev/null)" = true ] || start_container; }
 
+gpu_name() {  # from the HOST: inside the container the name comes back empty on the MI300X VF
+  local name
+  name="$(rocm-smi -d "$GPU" --showproductname 2>/dev/null | sed -n 's/.*Card Series:[[:space:]]*//p' | head -1 | sed 's/[[:space:]]*$//')"
+  printf '%s' "${name:-unknown (rocm-smi reported no Card Series)}"
+}
 record_static_header() {  # commit, image digest, versions -> header.kv
-  set_kv run_id "$RUN_ID"; set_kv host "$(hostname)"; set_kv kernel "$(uname -sr)"; set_kv gpu_index "$GPU"
+  set_kv run_id "$RUN_ID"; set_kv host "$(hostname)"; set_kv kernel "$(uname -sr)"; set_kv gpu_index "$GPU"; set_kv gpu_name "$(gpu_name)"
   if git -C "$REPO" rev-parse HEAD >/dev/null 2>&1; then
     set_kv commit "$(git -C "$REPO" rev-parse HEAD)"; set_kv branch "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)"
     set_kv dirty_files "$(git -C "$REPO" status --porcelain | wc -l | tr -d ' ')"

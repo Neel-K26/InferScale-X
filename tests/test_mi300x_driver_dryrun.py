@@ -86,3 +86,20 @@ def test_serve_command_listens_on_loopback_only(extra):
     script = f'source "{TOOLS}/lib.sh"; compose_serve_cmd {" ".join(extra)}; printf "%s" "$SERVE_CMD"'
     command = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True).stdout.split()
     assert command.count("--host") == 1 and command[command.index("--host") + 1] == "127.0.0.1"
+
+
+@pytest.mark.parametrize("rocm_smi, expected", [
+    ("printf 'GPU[0]\\t\\t: Card Series: \\t\\tAMD Instinct MI300X VF\\n'", "AMD Instinct MI300X VF"),  # real output
+    ("exit 1", "unknown (rocm-smi reported no Card Series)"),
+], ids=["droplet_output", "rocm_smi_fails"])
+def test_result_header_carries_the_host_gpu_name(tmp_path, rocm_smi, expected):
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for name, body in (("rocm-smi", rocm_smi), ("docker", "exit 0"), ("amd-smi", "exit 0")):
+        (stubs / name).write_text(f"#!/usr/bin/env bash\n{body}\n")
+        (stubs / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}", "REPO": str(tmp_path), "OUT": str(tmp_path / "out"),
+           "IMAGE": "stub/image:test", "RUN_ID": "t", "GPU": "0"}
+    script = f'source "{TOOLS}/lib.sh"; init_out; record_static_header; header_lines'
+    header = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True).stdout
+    assert f"# gpu_name: {expected}\n" in header  # header_lines is what every result file starts with
