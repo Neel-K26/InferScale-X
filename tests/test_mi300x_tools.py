@@ -72,7 +72,8 @@ def test_predict_with_the_7b_numbers(tmp_path, capsys):
 class FakeServer:
     """Streams `tokens` text chunks (first after first_delay, then gap apart), then a usage chunk and [DONE]."""
 
-    def __init__(self, first_delay=0.05, gap=0.01, tokens=None, usage=True):
+    def __init__(self, first_delay=0.05, gap=0.01, tokens=None, usage=True, ids=True):
+        self.ids = ids
         self.first_delay, self.gap, self.tokens, self.usage = first_delay, gap, tokens, usage
         self.prompts, self.bodies, self.paths = [], [], []
         self.active, self.max_active, self.lock = 0, 0, threading.Lock()
@@ -103,7 +104,10 @@ class FakeServer:
                     time.sleep(outer.first_delay)
                     for i in range(count):
                         time.sleep(outer.gap if i else 0)
-                        self.wfile.write(f'data: {json.dumps({"choices": [{"text": "x"}]})}\n\n'.encode())
+                        choice = {"text": "x"}
+                        if body.get("return_token_ids") and outer.ids:
+                            choice = {"text": "x" if i != 1 else "", "token_ids": [100 + i]}  # one chunk has no text
+                        self.wfile.write(f'data: {json.dumps({"choices": [choice]})}\n\n'.encode())
                         self.wfile.flush()
                     if outer.usage:
                         self.wfile.write(f'data: {json.dumps({"choices": [], "usage": {"completion_tokens": count}})}\n\n'.encode())
@@ -119,13 +123,13 @@ class FakeServer:
         self.httpd.shutdown()
 
 
-def run_loadgen(server, tmp_path, prompts, concurrency, requests, max_tokens):
+def run_loadgen(server, tmp_path, prompts, concurrency, requests, max_tokens, extra=()):
     (tmp_path / "prompts.txt").write_text("\n".join(prompts) + "\n")
     (tmp_path / "header.kv").write_text("commit=test\n")
     done = subprocess.run([sys.executable, str(TOOLS / "loadgen.py"), "--port", str(server.httpd.server_address[1]),
         "--model", "m", "--prompts", str(tmp_path / "prompts.txt"), "--concurrency", str(concurrency),
         "--requests", str(requests), "--max-tokens", str(max_tokens), "--kind", "run", "--label", "t",
-        "--header-kv", str(tmp_path / "header.kv"), "--out", str(tmp_path / "out.json")], capture_output=True, text=True)
+        "--header-kv", str(tmp_path / "header.kv"), "--out", str(tmp_path / "out.json"), *extra], capture_output=True, text=True)
     return done.returncode, json.loads((tmp_path / "out.json").read_text())
 
 
@@ -277,3 +281,15 @@ def test_summary_records_the_attention_backend_per_launch(tmp_path, on_line, exp
         (tmp_path / f"server_{label}.log").write_text("start\n" + line + "\n")
     text = "\n".join(summarize.backend_section(str(tmp_path), ["aiter_off", "aiter_on"]))
     assert "| aiter_off | ROCM_ATTN |" in text and expected in text
+
+
+def test_loadgen_saves_output_token_ids_when_asked(tmp_path, fake):
+    server = fake(first_delay=0.0, gap=0.0)
+    code, run = run_loadgen(server, tmp_path, ["p"], concurrency=2, requests=3, max_tokens=5, extra=["--return-token-ids"])
+    assert code == 0 and run["return_token_ids"] is True and server.bodies[0]["return_token_ids"] is True
+    assert [r["token_ids"] for r in run["requests_detail"]] == [[100, 101, 102, 103, 104]] * 3  # the textless chunk counts
+
+
+def test_loadgen_missing_token_ids_invalidates_the_run(tmp_path, fake):
+    code, run = run_loadgen(fake(ids=False), tmp_path, ["p"], concurrency=1, requests=2, max_tokens=4, extra=["--return-token-ids"])
+    assert code == 2 and run["valid"] is False and "0 token IDs for 4" in run["errors"][0]

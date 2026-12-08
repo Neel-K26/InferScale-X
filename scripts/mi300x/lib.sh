@@ -256,7 +256,7 @@ loadgen_run() {  # label concurrency kind repeat requests
   for attempt in 1 2; do   # a run with request errors is invalid; retry once, then keep it flagged
     in_ctr python3 "$SCRIPTS/loadgen.py" --port "$PORT" --model "$SERVED_NAME" --prompts "$SCRIPTS/prompts.txt" \
       --concurrency "$c" --requests "$n" --max-tokens "$MAX_TOKENS" --kind "$kind" --label "$label" --repeat "$rep" \
-      --header-kv "$(ctr_path "$OUT/header.kv")" --out "$(ctr_path "$OUT/$label/$name")" 2>&1 | tee -a "$OUT/session_log.txt"
+      --header-kv "$(ctr_path "$OUT/header.kv")" --out "$(ctr_path "$OUT/$label/$name")" ${LOADGEN_EXTRA:-} 2>&1 | tee -a "$OUT/session_log.txt"
     [ "${PIPESTATUS[0]}" -eq 0 ] && return 0
     log "run $label c=$c $kind r=$rep invalid (attempt $attempt)"
   done
