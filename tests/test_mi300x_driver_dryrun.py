@@ -143,3 +143,12 @@ def test_stop_server_reports_gpu_memory_with_rocm_smi(tmp_path):
     _, out = run_with_stubs(tmp_path, {"docker": "exit 0", "rocm-smi": rocm, "amd-smi": AMD_SMI_CRASH}, "stop_server x")
     log = (out / "session_log.txt").read_text()
     assert "VRAM Total Used Memory (B): 299687936" in log and "AttributeError" not in log
+
+
+def test_prefix_caching_is_off_in_every_launch_and_the_header_says_why(tmp_path):
+    script = ('compose_serve_cmd; echo "$SERVE_CMD"; compose_serve_cmd VLLM_ROCM_USE_AITER=1; echo "$SERVE_CMD"; '
+              'record_static_header; header_lines')
+    out, _ = run_with_stubs(tmp_path, {"docker": "exit 0", "rocm-smi": "exit 0", "amd-smi": "exit 0"}, script)
+    commands = [line for line in out.splitlines() if " vllm serve " in line and not line.startswith("#")]
+    assert len(commands) == 2 and all(line.split().count("--no-enable-prefix-caching") == 1 for line in commands)
+    assert "prefix_caching=disabled(the fixed prompt set repeats)" in out

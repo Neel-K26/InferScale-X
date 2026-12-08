@@ -140,7 +140,7 @@ record_static_header() {  # commit, image digest, versions -> header.kv
   set_kv image_repo_digests "$(docker image inspect "$IMAGE" --format '{{json .RepoDigests}}' 2>/dev/null || echo unknown)"
   set_kv amd_smi "$(amd-smi version 2>&1 | head -1)"
   set_kv prompts_sha256 "$(sha256sum "$LIB_DIR/prompts.txt" | cut -d' ' -f1)"
-  set_kv workload "requests=$REQUESTS max_tokens=$MAX_TOKENS temperature=0 ignore_eos=true concurrencies='$CONCURRENCIES' repeats=$REPEATS"
+  set_kv workload "requests=$REQUESTS max_tokens=$MAX_TOKENS temperature=0 ignore_eos=true concurrencies='$CONCURRENCIES' repeats=$REPEATS prefix_caching=disabled(the fixed prompt set repeats)"
   set_kv serve_cmd "n/a (no server running at this point)"; set_kv serve_env "n/a"
   while IFS= read -r line; do set_kv "${line%%=*}" "${line#*=}"; done < <(ctr_py <<'PY'
 import importlib, os, platform
@@ -185,8 +185,9 @@ gate_download() {  # wait up to DOWNLOAD_WAIT_MIN, retry once (resumes), then ve
 # ---------- vLLM server ----------
 compose_serve_cmd() {  # [VAR=value ...] -> SERVE_CMD, the one full command line used for every server launch
   local -a envs=( "$@" "${FIXED_SERVER_ENV[@]}" )
+  # Prefix caching off: the fixed prompt set repeats, so cached prefixes would flatter later runs.
   # Loopback only: the container uses host networking, so any other address would expose an unauthenticated API.
-  local -a serve=( vllm serve "$MODEL_7B_DIR" --served-model-name "$SERVED_NAME" --dtype bfloat16 --max-model-len 2048 --host 127.0.0.1 --port "$PORT" --seed 0 )
+  local -a serve=( vllm serve "$MODEL_7B_DIR" --served-model-name "$SERVED_NAME" --dtype bfloat16 --max-model-len 2048 --host 127.0.0.1 --port "$PORT" --seed 0 --no-enable-prefix-caching )
   # shellcheck disable=SC2206
   [ -n "${SERVE_EXTRA:-}" ] && serve+=( $SERVE_EXTRA )
   SERVE_CMD="env ${envs[*]} ${serve[*]}"
