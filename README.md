@@ -97,6 +97,16 @@ Details, tables and sources: **[docs/mi300x_results.md](docs/mi300x_results.md)*
 - Token agreement is **descriptive only and says nothing about answer quality**.
 - No claim is made about the cause of any gap, and no profiling was done.
 
+## Study guide
+
+**1 of 10 lessons written (RMSNorm, as a pilot).** A lesson walks through one part of the engine in steps, with
+values computed by the real code: read it as [Markdown](docs/guide/rmsnorm.md), or step through it in the page.
+
+To open the page, clone the repository and open [`docs/guide/site/index.html`](docs/guide/site/index.html) in a
+browser. It needs no server and makes no network requests. It has been checked in Chrome only.
+
+A link to a hosted copy will be added after deployment; there is none yet.
+
 ## How to run the tests
 
 ```bash

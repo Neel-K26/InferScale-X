@@ -1,5 +1,6 @@
 """README.md: every relative link and figure resolves, and its numbers come from committed result files."""
 
+import json
 import re
 from pathlib import Path
 
@@ -60,3 +61,13 @@ def test_verification_table_matches_the_extracts():
         rows = [l for l in text.splitlines() if re.match(r"\| (bf16|fp32) \|", l)]
         assert len(rows) == 12 and all(l.rstrip(" |").endswith("True") for l in rows)
         assert all(("PASS" in l) == l.startswith("| bf16") for l in rows)
+
+
+def test_study_guide_section_states_how_much_is_written():
+    section = part("Study guide")
+    data = (ROOT / "docs" / "guide" / "site" / "data" / "modules.js").read_text()
+    modules = json.loads(data.split("window.GUIDE_MODULES = ")[1].rstrip().rstrip(";"))
+    written = [m["title"] for m in modules if m["written"]]
+    assert f"{len(written)} of {len(modules)} lessons written ({', '.join(written)}, as a pilot)" in section
+    assert "(docs/guide/rmsnorm.md)" in section and "(docs/guide/site/index.html)" in section
+    assert "after deployment" in section and not re.search(r"https?://", section)
