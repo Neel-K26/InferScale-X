@@ -185,3 +185,28 @@ def test_engine_check_headers_record_the_test_environment_versions(tmp_path):
         assert "# transformers_version: 5.24.1\n" in text and "5.15.0" not in text and "# test_environment: venv" in text
         assert "# commit: abc\n" in text
     assert "transformers_version=5.15.0" in (out / "header.kv").read_text()  # other steps keep the container's
+
+
+C6_DOCKER = r'''case "$*" in
+  *"inspect -f"*) echo true;;
+  *"download_model.py verify"*) echo "OK shard";;
+  *loadgen.py*) out=$(echo "$*" | sed -n 's/.*--out \([^ ]*\).*/\1/p'); out="$REPO${out#/work}"; mkdir -p "$(dirname "$out")"; echo '{"valid": true}' > "$out";;
+  *urllib.request*|*"kill -0"*) if [ "${FAIL_FP8:-0}" = 1 ] && grep -q "quantization fp8" "$OUT/header.kv"; then exit 1; fi;;
+  *) exit 0;;
+esac'''
+
+
+@pytest.mark.parametrize("fail_fp8, code, launched", [
+    ("0", 0, ["bf16_1", "fp8_1", "bf16_2", "fp8_2", "bf16_3", "fp8_3"]),
+    ("1", 46, ["bf16_1", "fp8_1"]),  # stop rule: no retry, nothing after the failed FP8 launch
+], ids=["six_alternating_launches", "fp8_fails_to_start"])
+def test_c6_step_launch_order_and_stop_rule(tmp_path, fail_fp8, code, launched):
+    stubs = {"docker": C6_DOCKER, "rocm-smi": "exit 0", "amd-smi": "exit 0"}
+    stdout, out = run_with_stubs(tmp_path, stubs, f'bash "{TOOLS}/05_fp8_ab.sh"; echo EXIT=$?', {"FAIL_FP8": fail_fp8}.items())
+    log = (out / "session_log.txt").read_text()
+    assert f"EXIT={code}" in stdout
+    assert [line.split("C6 launch c6_")[1] for line in log.splitlines() if "C6 launch c6_" in line] == launched
+    commands = {name: (out / f"serve_cmd_c6_{name}.txt").read_text().split() for name in launched}
+    assert commands["fp8_1"] == commands["bf16_1"] + ["--quantization", "fp8"]  # the only difference
+    if fail_fp8 == "0":
+        assert (out / "c6_fp8_3" / "run_c16_r1.json").exists()

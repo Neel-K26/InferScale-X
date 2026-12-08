@@ -293,3 +293,55 @@ def test_loadgen_saves_output_token_ids_when_asked(tmp_path, fake):
 def test_loadgen_missing_token_ids_invalidates_the_run(tmp_path, fake):
     code, run = run_loadgen(fake(ids=False), tmp_path, ["p"], concurrency=1, requests=2, max_tokens=4, extra=["--return-token-ids"])
     assert code == 2 and run["valid"] is False and "0 token IDs for 4" in run["errors"][0]
+
+
+# ---------------------------------------------------------------- C6: FP8 vs BF16
+import c6  # noqa: E402
+
+
+def test_c6_prediction_reproduces_the_preregistered_numbers(tmp_path):
+    sizes = {"model.embed_tokens.weight": 1_089_994_752, "lm_head.weight": 1_089_994_752,
+             "model.layers.0.mlp.gate_proj.weight": 13_050_576_896,  # all layers' linear weights, BF16
+             "model.layers.0.self_attn.q_proj.bias": 258_048, "model.norm.weight": 408_576}
+    header, offset = {}, 0
+    for name, n in sizes.items():
+        header[name] = {"dtype": "BF16", "shape": [n // 2], "data_offsets": [offset, offset + n]}
+        offset += n
+    blob = json.dumps(header).encode()
+    (tmp_path / "m.safetensors").write_bytes(struct.pack("<Q", len(blob)) + blob)
+    (tmp_path / "config.json").write_text(json.dumps({"hidden_size": 3584, "num_attention_heads": 28,
+                                                      "num_key_value_heads": 4, "num_hidden_layers": 28}))
+    result = c6.predict(str(tmp_path))
+    assert result["bytes_per_token"] == {"bf16": 14_146_979_840, "fp8_primary": 7_621_691_392, "fp8_lm_head_too": 7_076_694_016}
+    assert round(result["predicted_speedup"]["primary"], 3) == 1.856 and round(result["predicted_speedup"]["lm_head_too"], 3) == 1.999
+    assert round(result["expected_loaded_weights_GiB"]["fp8_primary"], 1) == 8.1
+
+
+def test_c6_first_divergence():
+    assert c6.first_divergence([1, 2, 3], [1, 2, 3]) is None and c6.first_divergence([1, 2, 3], [9, 2, 3]) == 1
+    assert c6.first_divergence([1, 2, 3], [1, 2, 4]) == 3 and c6.first_divergence([1, 2, 3], [1, 2]) == 3
+
+
+def test_c6_report_speedup_agreement_and_log_checks(tmp_path):
+    (tmp_path / "header.kv").write_text("commit=abc\n")
+    base = [[7] * 128 for _ in range(64)]
+    for arm, tps in (("bf16", 200.0), ("fp8", 300.0)):
+        for launch in (1, 2, 3):
+            folder = tmp_path / f"c6_{arm}_{launch}"
+            folder.mkdir()
+            ids = [list(s) for s in base]
+            if arm == "fp8":
+                ids[5][0] = 8      # prompt 5 differs at position 1
+                ids[9][40] = 8     # prompt 9 differs at position 41
+            for c in (1, 16):
+                (folder / f"run_c{c}_r1.json").write_text(json.dumps({"valid": True, "decode_tps_median": tps + launch,
+                    "throughput_tok_s": tps * c, "requests_detail": [{"token_ids": s} for s in ids]}))
+            quant = "fp8" if arm == "fp8" else "None"
+            (tmp_path / f"server_c6_{arm}_{launch}.log").write_text(
+                f"config: quantization={quant}, kv_cache_dtype=auto,\nModel loading took 8.11 GiB\n" + REAL_BACKEND_LINE + "\n")
+    text = c6.report(str(tmp_path))
+    assert "| decode tok/s per request | 1 | 202.0 (201.0-203.0) | 302.0 (301.0-303.0) | 3, 3 | 1.495x |" in text
+    assert "| FP8 launch 1 | 62/64 (96.9%) | 1, 0, 0, 1, 0 |" in text and "p5@1, p9@41" in text
+    assert "| BF16 launch 2 (control) | 64/64 (100.0%) | 0, 0, 0, 0, 0 |" in text
+    assert "| c6_fp8_1 | fp8 | auto | 8.11 | ROCM_ATTN |" in text and "NOT comparable with session 1" in text
+    assert "preserv" not in text.lower()
