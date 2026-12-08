@@ -74,7 +74,7 @@ svg .hidden .name { fill: var(--muted); font-style: italic; }
 .ln { margin-right: 0.6rem; }
 
 .card { position: sticky; top: 0; }
-.notice { border-left: 4px solid var(--differs); background: var(--differs-wash); padding: 0.5rem 0.8rem; margin: 0.8rem 0; border-radius: 0 4px 4px 0; }
+.notice { border-left: 4px solid var(--muted); background: var(--page); padding: 0.5rem 0.8rem; margin: 0.8rem 0; border-radius: 0 4px 4px 0; }
 .notice p { margin: 0.2rem 0 0; }
 .buttons { display: flex; justify-content: space-between; margin-top: 1rem; }
 
