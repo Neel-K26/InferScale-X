@@ -135,6 +135,8 @@ def main():
     lines += ["## Provenance per label (from each run's own header)", "", "| label | commit | dirty files | image id | serve command |", "|---|---|---|---|---|"]
     seen = {}
     for (label, _), runs in sorted(groups.items()):
+        if label in seen:  # one row per launch, not one per concurrency
+            continue
         h = runs[0]["header"]
         seen[label] = (h.get("commit"), h.get("image_id"))
         lines.append(f"| {label} | {h.get('commit')} | {h.get('dirty_files')} | {h.get('image_id')} | `{h.get('serve_cmd')}` |")

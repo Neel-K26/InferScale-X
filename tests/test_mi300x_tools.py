@@ -211,6 +211,8 @@ def test_summary_excludes_invalid_runs_and_applies_the_c3_rule(tmp_path):
     subprocess.run([sys.executable, str(TOOLS / "summarize.py"), "--dir", str(tmp_path), "--out", str(tmp_path / "s.md")], check=True)
     text = (tmp_path / "s.md").read_text()
     assert "| baseline | 1 | 2/3 | 105.0 (100.0-110.0) |" in text and "999" not in text
+    for label in runs:  # provenance: one row per launch, although aiter_on/off each have two concurrencies
+        assert text.count(f"| {label} | abc | 0 | sha256:x | `serve {label}` |") == 1
     assert "| 1 | 1.109: ON better |" in text.replace("| 1.109: ON better | 1.000: no clear difference |", "| 1.109: ON better |")
     assert "| 4 | 1.010: no clear difference |" in text
     assert "<!--" in text and "# commit: abc" in text and "serve_cmd: see the per-label" in text
