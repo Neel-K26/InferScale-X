@@ -74,7 +74,8 @@ class FakeServer:
 
     def __init__(self, first_delay=0.05, gap=0.01, tokens=None, usage=True):
         self.first_delay, self.gap, self.tokens, self.usage = first_delay, gap, tokens, usage
-        self.prompts, self.active, self.max_active, self.lock = [], 0, 0, threading.Lock()
+        self.prompts, self.bodies, self.paths = [], [], []
+        self.active, self.max_active, self.lock = 0, 0, threading.Lock()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -87,6 +88,8 @@ class FakeServer:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 with outer.lock:
                     outer.prompts.append(body["prompt"])
+                    outer.bodies.append(body)
+                    outer.paths.append(self.path)
                     outer.active += 1
                     outer.max_active = max(outer.max_active, outer.active)
                 try:
@@ -245,3 +248,12 @@ def test_power_sampler_tries_amd_smi_once_then_uses_rocm_smi_for_the_rest_of_the
     rows = [line.split(",") for line in lines if not line.startswith("#") and not line.startswith("epoch_s")]
     assert calls.count("amd-smi") == 1 and calls.count("rocm-smi") == len(rows) + 1 and len(rows) >= 3
     assert all(row[1] == "132.0" for row in rows) and "# power_command: rocm-smi -d 0 --showpower --json" in lines
+
+
+def test_loadgen_request_body_is_explicit_about_decoding(tmp_path, fake):
+    server = fake(first_delay=0.0, gap=0.0)
+    run_loadgen(server, tmp_path, ["Explain why the sky is blue."], concurrency=1, requests=1, max_tokens=128)
+    print("POST", server.paths[0], json.dumps(server.bodies[0]))
+    assert server.paths == ["/v1/completions"]
+    assert server.bodies == [{"model": "m", "prompt": "Explain why the sky is blue.", "max_tokens": 128, "temperature": 0,
+                              "ignore_eos": True, "stream": True, "stream_options": {"include_usage": True}}]
