@@ -11,6 +11,7 @@ import csv
 import glob
 import json
 import os
+import re
 import statistics
 from collections import defaultdict
 
@@ -79,6 +80,41 @@ def decision(on, off, higher_is_better):
     return f"{ratio:.3f}: " + ("ON better" if better else "ON worse" if worse else "no clear difference")
 
 
+# How vLLM announces the attention backend it picked (the first form was seen in 0.27.1 on ROCm).
+BACKEND_PATTERNS = [r"Overriding with ([A-Z][A-Z0-9_]+) out of potential backends",
+                    r"Using ([A-Z][A-Z0-9_]*(?:ATTN|ATTENTION)[A-Z0-9_]*)",
+                    r"[Aa]ttention backend[:= ]+['\"]?([A-Z][A-Z0-9_]+)"]
+
+
+def attention_backend(log_path):
+    """(backend name, the log line it came from), or (None, reason)."""
+    if not os.path.exists(log_path):
+        return None, "no server log"
+    for line in open(log_path, errors="replace"):
+        for pattern in BACKEND_PATTERNS:
+            match = re.search(pattern, line)
+            if match:
+                return match.group(1), line.strip()[-220:]
+    return None, "no line matched: read the server log"
+
+
+def backend_section(directory, labels):
+    found = {label: attention_backend(os.path.join(directory, f"server_{label}.log")) for label in labels}
+    lines = ["", "## Attention backend selected in each launch (from its server log)", "",
+             "| label | backend | log line |", "|---|---|---|"]
+    lines += [f"| {label} | {name or 'unknown'} | `{evidence.replace('|', '/')}` |" for label, (name, evidence) in found.items()]
+    for on, off in (("aiter_on", "aiter_off"), ("aiter_rev_on", "aiter_rev_off")):
+        if on in found and off in found:
+            a, b = found[on][0], found[off][0]
+            if a is None or b is None:
+                lines += ["", f"**{on} vs {off}: the backend could not be determined for both, so it is unknown whether they differ.**"]
+            elif a == b:
+                lines += ["", f"**{on} and {off} selected the SAME attention backend ({a}): this on/off comparison does not compare attention backends.**"]
+            else:
+                lines += ["", f"{on} selected {a}; {off} selected {b}."]
+    return lines
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dir", required=True)
@@ -106,6 +142,8 @@ def main():
         lines += ["", "**WARNING: labels differ in commit or image id; do not compare them.**"]
     if any(r["header"].get("dirty_files") not in ("0", None) for rs in groups.values() for r in rs):
         lines += ["", "**WARNING: the repository had uncommitted changes when these runs were made.**"]
+
+    lines += backend_section(args.dir, labels)
 
     lines += ["", "## C2/C3 per label and concurrency", "",
               "| label | c | valid | output tok/s | median TTFT s | decode tok/s per request | mean W | J/output token | p99 TTFT s (exploratory) |",

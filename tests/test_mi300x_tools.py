@@ -257,3 +257,21 @@ def test_loadgen_request_body_is_explicit_about_decoding(tmp_path, fake):
     assert server.paths == ["/v1/completions"]
     assert server.bodies == [{"model": "m", "prompt": "Explain why the sky is blue.", "max_tokens": 128, "temperature": 0,
                               "ignore_eos": True, "stream": True, "stream_options": {"include_usage": True}}]
+
+
+REAL_BACKEND_LINE = ("(EngineCore pid=1) INFO 12-08 08:46:28 [rocm.py:651] Found incompatible backend(s) [TURBOQUANT] with "
+                     "AttentionType.DECODER. Overriding with ROCM_ATTN out of potential backends: "
+                     "['ROCM_ATTN', 'ROCM_AITER_UNIFIED_ATTN', 'TRITON_ATTN'].")  # from the smoke-test log
+
+
+@pytest.mark.parametrize("on_line, expected", [
+    (REAL_BACKEND_LINE, "selected the SAME attention backend (ROCM_ATTN)"),
+    (REAL_BACKEND_LINE.replace("with ROCM_ATTN out", "with ROCM_AITER_UNIFIED_ATTN out"),
+     "aiter_on selected ROCM_AITER_UNIFIED_ATTN; aiter_off selected ROCM_ATTN."),
+    ("nothing about it here", "could not be determined"),
+], ids=["same", "different", "unknown"])
+def test_summary_records_the_attention_backend_per_launch(tmp_path, on_line, expected):
+    for label, line in (("aiter_on", on_line), ("aiter_off", REAL_BACKEND_LINE)):
+        (tmp_path / f"server_{label}.log").write_text("start\n" + line + "\n")
+    text = "\n".join(summarize.backend_section(str(tmp_path), ["aiter_off", "aiter_on"]))
+    assert "| aiter_off | ROCM_ATTN |" in text and expected in text
