@@ -202,7 +202,8 @@ values computed by the real code: read it as [Markdown](docs/guide/rmsnorm.md), 
 To open the page, clone the repository and open [`docs/guide/site/index.html`](docs/guide/site/index.html) in a
 browser. It needs no server and makes no network requests. It has been checked in Chrome only.
 
-A link to a hosted copy will be added after deployment; there is none yet.
+A hosted copy is at [inferscale-x-site.vercel.app](https://inferscale-x-site.vercel.app). On 2026-12-25 its page files were byte-identical to
+`docs/guide/site/`. On the hosted copy the lesson's links into the repository (the walkthrough and result files) do not work yet.
 
 ## License
 
