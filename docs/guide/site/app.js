@@ -138,7 +138,7 @@ if (typeof document !== "undefined") {
       section("Concept and math", el("pre", { class: "formula" }, lesson.formula), list(lesson.concept)),
       section("Walkthrough and figure",
         el("p", {}, el("a", { href: local(lesson.walkthrough) }, "Line-by-line walkthrough")),
-        el("img", { src: local(lesson.figure), alt: "x, the normalized values and the output; and the error of rounding twice or once" })),
+        el("img", { src: local(lesson.figure), alt: lesson.figure_alt })),
       section("Break it", el("p", {}, b.intro), el("p", {}, "In ", el("code", {}, lesson.module), ", replace"),
         el("pre", {}, b.old.join("\n")), el("p", {}, "with"), el("pre", {}, b.new.join("\n")), el("p", {}, "then run"),
         el("pre", {}, b.command), el("details", {}, el("summary", {}, "What you should see"), el("p", {}, rich(b.expect))),

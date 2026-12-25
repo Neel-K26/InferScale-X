@@ -71,7 +71,7 @@ def test_study_guide_section_states_how_much_is_written():
     data = (ROOT / "docs" / "guide" / "site" / "data" / "modules.js").read_text()
     modules = json.loads(data.split("window.GUIDE_MODULES = ")[1].rstrip().rstrip(";"))
     written = [m["title"] for m in modules if m["written"]]
-    assert f"{len(written)} of {len(modules)} lessons written ({', '.join(written)}, as a pilot)" in section
+    assert f"{len(written)} of {len(modules)} lessons written ({', '.join(written)})" in section
     assert "(docs/guide/rmsnorm.md)" in section and "(docs/guide/site/index.html)" in section
     assert re.findall(r"https?://[^\s)\]]+", section) == ["https://inferscale-x-site.vercel.app"] and "after deployment" not in section
 

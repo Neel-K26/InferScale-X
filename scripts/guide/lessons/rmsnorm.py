@@ -21,6 +21,8 @@ LESSON = {
     "function": "rms_norm",
     "walkthrough": "walkthrough/01_norm.md",
     "figure": "visuals/01_norm.png",
+    "figure_alt": "x, the normalized values and the output; and the error of rounding twice or once",
+    "legend": "▸ marks what the step adds; ≠ marks a value that rounding changed or that differs from `y`.",
     "problem": [
         ("background", "The size of the numbers flowing through a deep stack of layers can drift. Before attention "
                        "and before the MLP, each token's vector is rescaled to a predictable size."),

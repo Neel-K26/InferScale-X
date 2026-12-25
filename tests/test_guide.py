@@ -12,12 +12,14 @@ import torch
 from transformers.models.llama.modeling_llama import LlamaRMSNorm
 
 from scripts.guide import build
-from scripts.guide.lessons import rmsnorm
+from scripts.guide.lessons import rmsnorm, rope
 from src.engine.norm import rms_norm
 from tests import test_norm
 
 SITE = build.GUIDE / "site"
-DATA = build.rmsnorm_data()
+ALL = build.lesson_data()  # every written lesson, by id
+DATA = ALL["rmsnorm"]
+SOURCES = {"rmsnorm": rmsnorm.LESSON, "rope": rope.LESSON}
 ROWS = {row["key"]: row for row in DATA["rows"]}
 
 
@@ -58,8 +60,9 @@ def test_steps_and_highlighted_lines_match_the_source():
             assert line is None or line in step["lines"], (step["title"], key, line)
 
 
-def test_lesson_source_types_no_computed_numbers():
-    for step in rmsnorm.LESSON["steps"]:
+@pytest.mark.parametrize("lesson_id", SOURCES)
+def test_lesson_source_types_no_computed_numbers(lesson_id):
+    for step in SOURCES[lesson_id]["steps"]:
         prose = re.sub(r"\{\w+\}|BF16|FP32|float64", "", step["title"] + step["text"] + step.get("notice", ""))
         assert not re.search(r"\d", prose), (step["title"], prose)
 
@@ -79,11 +82,13 @@ def test_break_it_exercise_does_what_it_says(monkeypatch):
     assert failed["hf"] > 0 and failed["float64"] == 0, failed
 
 
-def test_every_local_link_exists():
-    markdown = (build.GUIDE / "rmsnorm.md").read_text()
+@pytest.mark.parametrize("lesson_id", ALL)
+def test_every_local_link_exists(lesson_id):
+    markdown = (build.GUIDE / f"{lesson_id}.md").read_text()
     targets = [t.split("#")[0] for t in re.findall(r"\]\(([^)]+)\)", markdown) if not t.startswith("http")]
     assert targets and all((build.GUIDE / t).is_file() for t in targets), targets
-    in_data = [url for _, _, links in DATA["elsewhere"] for _, url in links] + [DATA["walkthrough"], DATA["figure"]]
+    data = ALL[lesson_id]
+    in_data = [url for _, _, links in data["elsewhere"] for _, url in links] + [data["walkthrough"], data["figure"]]
     assert all((build.ROOT / "docs" / url).is_file() for url in in_data if not url.startswith("http"))
     assert all(url.startswith("https://github.com/vllm-project/vllm/blob/v0.27.1/") for url in in_data if url.startswith("http"))
     html = (SITE / "index.html").read_text()
@@ -118,10 +123,11 @@ def test_hash_routes_and_arrow_keys():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-def test_every_step_renders_its_text_and_hides_what_is_not_computed():
+@pytest.mark.parametrize("lesson_id", ALL)
+def test_every_step_renders_its_text_and_hides_what_is_not_computed(lesson_id):
     """Runs app.js against a minimal stand-in for the DOM, one step at a time."""
     program = """
-    const path = require("path"), site = process.argv[1], out = [];
+    const path = require("path"), site = process.argv[1], id = process.argv[2], out = [];
     const make = (tag) => ({tag, attrs: {}, children: [], dataset: {},
       setAttribute(k, v) { this.attrs[k] = String(v); }, append(...c) { this.children.push(...c); },
       replaceChildren(...c) { this.children = c; }, addEventListener() {}, querySelectorAll: () => []});
@@ -129,11 +135,11 @@ def test_every_step_renders_its_text_and_hides_what_is_not_computed():
     global.document = {createElement: make, createElementNS: (_, t) => make(t), getElementById: (i) => byId[i] || make("x"),
       addEventListener() {}, activeElement: null};
     global.window = {location: {hash: ""}, addEventListener(_, f) { this.render = f; }};
-    require(path.join(site, "data", "modules.js")); require(path.join(site, "data", "rmsnorm.js"));
+    for (const f of require("fs").readdirSync(path.join(site, "data"))) require(path.join(site, "data", f));  // every lesson
     require(path.join(site, "app.js"));
     const walk = (n, f) => { if (typeof n === "string") return f(null, n); f(n); n.children.forEach((c) => walk(c, f)); };
-    for (let step = 1; step <= window.GUIDE_LESSONS.rmsnorm.steps.length; step++) {
-      window.location.hash = "#/rmsnorm/" + step; window.render();
+    for (let step = 1; step <= window.GUIDE_LESSONS[id].steps.length; step++) {
+      window.location.hash = "#/" + id + "/" + step; window.render();
       let text = "", bad = 0, early = 0;
       walk(byId.main, (n, s) => {
         if (n === null) text += s;
@@ -144,11 +150,11 @@ def test_every_step_renders_its_text_and_hides_what_is_not_computed():
     }
     console.log(JSON.stringify(out));
     """
-    out = subprocess.run(["node", "-e", program, str(SITE)], capture_output=True, text=True, timeout=60)
+    out = subprocess.run(["node", "-e", program, str(SITE), lesson_id], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     plain = lambda s: s.replace("`", "")
     for number, page in enumerate(json.loads(out.stdout), 1):
         assert page["bad"] == 0 and page["early"] == 0 and "[object" not in page["text"], number
-        step = DATA["steps"][number - 1]
+        step = ALL[lesson_id]["steps"][number - 1]
         assert plain(step["text"]) in page["text"] and step["title"] in page["text"]
-        assert all(plain(q) in page["text"] and plain(a) in page["text"] for q, a in DATA["questions"])
+        assert all(plain(q) in page["text"] and plain(a) in page["text"] for q, a in ALL[lesson_id]["questions"])

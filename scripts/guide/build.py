@@ -4,22 +4,17 @@ Runs the real engine on each lesson's example, records the tensors it produces a
 and writes docs/guide/<lesson>.md plus the data files of the step-through page in docs/guide/site/data/.
 """
 
-import ast
-import inspect
-import json
 import platform
-from pathlib import Path
 
 import torch
 import transformers
-from torch.overrides import TorchFunctionMode
 from transformers.models.llama.modeling_llama import LlamaRMSNorm
 
+from scripts.guide import core
+from scripts.guide.builders import rope
+from scripts.guide.core import GUIDE, ROOT, code_lines, find_line, grid_row, markdown, script, show, tensor_info
 from scripts.guide.lessons import rmsnorm
 from src.engine import norm
-
-ROOT = Path(__file__).resolve().parents[2]
-GUIDE = ROOT / "docs" / "guide"
 
 # Every module of the guide, in reading order. Only those with a builder are written.
 MODULES = [("rmsnorm", "RMSNorm"), ("rope", "RoPE"), ("gqa", "GQA attention"), ("kv-cache", "Dense KV cache"),
@@ -31,28 +26,10 @@ MODULES = [("rmsnorm", "RMSNorm"), ("rope", "RoPE"), ("gqa", "GQA attention"), (
 OPERATIONS = ("to", "pow", "mean", "add", "rsqrt", "mul", "to", "mul")
 
 
-class Recorder(TorchFunctionMode):
-    """Keeps each tensor produced by `function`, with the line of its source file that produced it."""
-
-    def __init__(self, function):
-        super().__init__()
-        self.code, self.steps = function.__code__, []
-
-    def __torch_function__(self, func, types, args=(), kwargs=None):
-        result = func(*args, **(kwargs or {}))
-        name = getattr(func, "__name__", "").strip("_")
-        if name in OPERATIONS:
-            frame = inspect.currentframe().f_back
-            if frame is not None and frame.f_code is self.code:
-                self.steps.append((name, frame.f_lineno, result.clone()))
-        return result
-
-
 def trace(x, weight, eps):
-    with Recorder(norm.rms_norm) as recorder:
+    with core.Recorder(norm.rms_norm, OPERATIONS) as recorder:
         output = norm.rms_norm(x, weight, eps)
-    if tuple(name for name, _, _ in recorder.steps) != OPERATIONS:
-        raise SystemExit(f"rms_norm performed {[n for n, _, _ in recorder.steps]}, expected {list(OPERATIONS)}")
+    core.check_operations(recorder, OPERATIONS, norm.rms_norm)
     if not torch.equal(recorder.steps[-1][2], output):
         raise SystemExit("the recorded result is not what rms_norm returned")
     return recorder.steps
@@ -60,40 +37,7 @@ def trace(x, weight, eps):
 
 def changed_copy(old, new):
     """rms_norm with the lesson's "break it" edit applied, compiled from the real source."""
-    source = (ROOT / "src" / "engine" / "norm.py").read_text()
-    before = "\n".join(old)
-    if source.count(before) != 1:
-        raise SystemExit("the break-it lines are no longer in norm.py exactly once")
-    namespace = {"__name__": "norm_changed"}
-    exec(compile(source.replace(before, "\n".join(new)), "norm_changed.py", "exec"), namespace)
-    return namespace["rms_norm"]
-
-
-def show(value):
-    return f"{value:.6g}"
-
-
-def tensor_info(name, tensor, line, note=""):
-    values = tensor.to(torch.float64).reshape(-1).tolist()
-    return {"name": name, "shape": str(tuple(tensor.shape)), "dtype": str(tensor.dtype).replace("torch.", ""),
-            "values": [show(v) for v in values], "exact": values, "line": line, "note": note}
-
-
-def code_lines(function_name):
-    """The function's real source lines, without its docstring."""
-    source = (ROOT / "src" / "engine" / "norm.py").read_text()
-    node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == function_name)
-    doc = node.body[0]
-    lines = source.splitlines()
-    skipped = range(doc.lineno, doc.end_lineno + 1)
-    return [{"n": n, "text": lines[n - 1]} for n in range(node.lineno, node.end_lineno + 1) if n not in skipped]
-
-
-def find_line(lines, anchor):
-    found = [line["n"] for line in lines if anchor in line["text"]]
-    if len(found) != 1:
-        raise SystemExit(f"anchor {anchor!r} matches lines {found}; it must match exactly one")
-    return found[0]
+    return core.changed_namespace("src/engine/norm.py", old, new)["rms_norm"]
 
 
 def rmsnorm_data():
@@ -113,13 +57,9 @@ def rmsnorm_data():
     exact = w64 * x64 / torch.sqrt(x64.pow(2).mean() + eps)
     once = changed_copy(lesson["break_it"]["old"], lesson["break_it"]["new"])(x, weight, eps)
 
-    def row(key, label, tensor, line, differs_from=None):
-        info = tensor_info(key, tensor, line)
-        marks = [] if differs_from is None else (tensor.double() != differs_from.double()).nonzero().flatten().tolist()
-        return {"key": key, "label": label, "dtype": info["dtype"], "values": info["values"], "exact": info["exact"],
-                "line": line, "marked": marks}
+    row = grid_row
 
-    def_line = find_line(code_lines(lesson["function"]), "def rms_norm(")
+    def_line = find_line(code_lines("src/engine/norm.py", [lesson["function"]]), "def rms_norm(")
     rows = [row("x", "x", x, def_line), row("weight", "weight", weight, def_line),
             row("square", "x squared", square, l_sq), row("mean_square", "mean_square", mean_square, l_mean),
             row("inv_rms", "inv_rms", inv_rms, l_inv), row("scaled", "x × inv_rms", scaled, l_scaled),
@@ -141,10 +81,10 @@ def rmsnorm_data():
     if not torch.equal(hf, y):
         raise SystemExit("the lesson says Hugging Face matches bit for bit, and it does not")
 
-    lines = code_lines(lesson["function"])
+    lines = code_lines("src/engine/norm.py", [lesson["function"]])
     return {
         **{k: lesson[k] for k in ("id", "title", "module", "walkthrough", "figure", "formula", "problem", "concept",
-                                  "break_it", "questions", "elsewhere")},
+                                  "break_it", "questions", "elsewhere", "figure_alt", "legend")},
         # Release numbers only (no Python patch version, build suffix or CPU architecture), so the generated
         # files are the same on every machine that has the pinned requirements.
         "computed_with": f"torch {torch.__version__.split('+')[0]}, transformers {transformers.__version__}, "
@@ -157,64 +97,23 @@ def rmsnorm_data():
     }
 
 
-def markdown(data):
-    out = [f"# {data['title']}", "",
-           f"<!-- Generated by scripts/guide/build.py from scripts/guide/lessons/{data['id']}.py. Do not edit by hand. -->", "",
-           f"Tags: **computed** = our code, run by the build ({data['computed_with']}). **measured** = from a committed "
-           "result file. **background** = general knowledge, not something we measured.", "",
-           "[Step-through page](site/index.html#/" + data["id"] + "/1) (open the file from a clone of the repository)", "",
-           "## 1. The problem", ""]
-    out += [f"- *({tag})* {text}" for tag, text in data["problem"]]
-    out += ["", "## 2. Concept and math", "", f"    {data['formula']}", ""]
-    out += [f"- *({tag})* {text}" for tag, text in data["concept"]]
-    out += ["", "## 3. Steps *(computed)*", ""]
-    shown = []
-    for number, step in enumerate(data["steps"], 1):
-        shown += step["rows"]
-        out += [f"### Step {number}: {step['title']}", "", step["text"], ""]
-        if step["notice"]:
-            out += [f"> **Notice.** {step['notice']}", ""]
-        out += ["| | " + " | ".join(str(i) for i in range(data["columns"])) + " |", "|---" * (data["columns"] + 1) + "|"]
-        for row in (r for r in data["rows"] if r["key"] in shown):
-            cells = [v + (" ≠" if i in row["marked"] else "") for i, v in enumerate(row["values"])]
-            cells += [""] * (data["columns"] - len(cells))  # a single value for the whole vector
-            new = "▸ " if row["key"] in step["rows"] else ""
-            out.append(f"| {new}{row['label']} ({row['dtype']}) | " + " | ".join(cells) + " |")
-        out += ["", f"Code: `{data['module']}` line(s) {', '.join(map(str, step['lines']))}.", ""]
-    out += ["▸ marks what the step adds; ≠ marks a value that rounding changed or that differs from `y`.", "",
-            "## 4. Walkthrough and figure", "", f"- [Line-by-line walkthrough](../{data['walkthrough']})", "",
-            f"![x, the normalized values and the output; and the error of rounding twice or once](../{data['figure']})", ""]
-    b = data["break_it"]
-    out += ["## 5. Break it", "", b["intro"], "", f"In `{data['module']}`, replace", "", "```python", *b["old"], "```", "",
-            "with", "", "```python", *b["new"], "```", "", "then run", "", "```bash", b["command"], "```", "",
-            "<details><summary>What you should see</summary>", "", b["expect"], "", "</details>", "", b["undo"], "",
-            "## 6. Explain it back", ""]
-    for question, answer in data["questions"]:
-        out += [f"**{question}**", "", "<details><summary>Model answer</summary>", "", answer, "", "</details>", ""]
-    out += ["## 7. In vLLM and on AMD hardware", ""]
-    for tag, text, links in data["elsewhere"]:
-        refs = ", ".join(f"[{label}]({url if url.startswith('http') else '../' + url})" for label, url in links)
-        out.append(f"- *({tag})* {text} ({refs})")
-    return "\n".join(out) + "\n"
+BUILDERS = {"rmsnorm": rmsnorm_data, "rope": rope.data}  # lesson id -> function that runs the engine and returns the lesson
 
 
-def script(statement, value):
-    # A .js file, not .json: a page opened from a folder may load scripts but may not fetch files.
-    return ("// Generated by scripts/guide/build.py. Do not edit.\n"
-            + statement.format(json.dumps(value, indent=1, ensure_ascii=False)) + "\n")
+def lesson_data():
+    return {lesson_id: builder() for lesson_id, builder in BUILDERS.items()}
 
 
 def outputs():
     """{path: content} of every generated file."""
-    data = rmsnorm_data()
-    written = {data["id"]}
-    modules = [{"id": i, "title": t, "written": i in written} for i, t in MODULES]
-    return {
-        GUIDE / "rmsnorm.md": markdown(data),
-        GUIDE / "site" / "data" / "rmsnorm.js": script(
-            'window.GUIDE_LESSONS = window.GUIDE_LESSONS || {{}};\nwindow.GUIDE_LESSONS["rmsnorm"] = {};', data),
-        GUIDE / "site" / "data" / "modules.js": script("window.GUIDE_MODULES = {};", modules),
-    }
+    lessons = lesson_data()
+    modules = [{"id": i, "title": t, "written": i in lessons} for i, t in MODULES]
+    files = {GUIDE / "site" / "data" / "modules.js": script("window.GUIDE_MODULES = {};", modules)}
+    for lesson_id, data in lessons.items():
+        files[GUIDE / f"{lesson_id}.md"] = markdown(data)
+        files[GUIDE / "site" / "data" / f"{lesson_id}.js"] = script(
+            'window.GUIDE_LESSONS = window.GUIDE_LESSONS || {{}};\nwindow.GUIDE_LESSONS["' + lesson_id + '"] = {};', data)
+    return files
 
 
 if __name__ == "__main__":

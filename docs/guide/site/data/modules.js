@@ -8,7 +8,7 @@ window.GUIDE_MODULES = [
  {
   "id": "rope",
   "title": "RoPE",
-  "written": false
+  "written": true
  },
  {
   "id": "gqa",

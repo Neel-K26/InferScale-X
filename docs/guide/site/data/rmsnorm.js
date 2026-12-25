@@ -119,6 +119,8 @@ window.GUIDE_LESSONS["rmsnorm"] = {
    ]
   ]
  ],
+ "figure_alt": "x, the normalized values and the output; and the error of rounding twice or once",
+ "legend": "▸ marks what the step adds; ≠ marks a value that rounding changed or that differs from `y`.",
  "computed_with": "torch 2.15.0, transformers 5.24.1, Python 3.14, CPU",
  "columns": 8,
  "rows": [

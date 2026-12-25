@@ -3,6 +3,12 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/);
 before 1.0 anything may change.
 
+## [Unreleased]
+
+### Study guide
+- Lesson 2 (RoPE): eight steps run on the engine's `rope_tables` and `apply_rope`, with a break-it exercise (interleaved angles)
+  whose failing tests are checked by running them. The build helpers moved to `scripts/guide/core.py`.
+
 ## [0.1.0] - 2026-12-25
 
 First release.
