@@ -2,6 +2,8 @@
 
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,11 +35,12 @@ def test_relative_links_and_figures_resolve():
 def test_section_numbers_come_from_committed_files():
     checks = {
         "Allocator study": ("docs/results/allocator_study.md",),
-        "Verification against Hugging Face": ("docs/results/engine_vs_hf.md", "docs/results/mi300x_session1/c1_engine_check.md"),
-        "MI300X results": ("docs/mi300x_results.md",),
+        "Verified results": ("docs/results/engine_vs_hf.md", "docs/results/mi300x_session1/c1_engine_check.md"),
+        "MI300X measurements": ("docs/mi300x_results.md",),
     }
     for title, files in checks.items():
-        missing = numbers(part(title)) - source(*files)
+        text = "\n\n".join(p for p in part(title).split("\n\n") if not p.startswith("Test suite:"))  # checked below
+        missing = numbers(text) - source(*files)
         assert not missing, f"{title}: numbers not found in {files}: {sorted(missing)}"
 
 
@@ -71,3 +74,30 @@ def test_study_guide_section_states_how_much_is_written():
     assert f"{len(written)} of {len(modules)} lessons written ({', '.join(written)}, as a pilot)" in section
     assert "(docs/guide/rmsnorm.md)" in section and "(docs/guide/site/index.html)" in section
     assert "after deployment" in section and not re.search(r"https?://", section)
+
+
+def test_test_count_is_the_collected_count():
+    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"], cwd=ROOT,
+                         capture_output=True, text=True, timeout=120).stdout
+    selected, total = map(int, re.search(r"(\d+)/(\d+) tests collected", out).groups())
+    assert f"Test suite: {selected} tests pass on CPU" in README
+    assert f"A further {total - selected} are marked `slow`" in README
+
+
+def test_aiter_section_matches_the_log_extract_and_results():
+    section = part("AITER on and off")
+    extract = (RESULTS / "mi300x_session1" / "aiter_rmsnorm_log_lines.md").read_text()
+    results = (ROOT / "docs" / "mi300x_results.md").read_text()
+    on = [l for l in extract.splitlines() if l.startswith("| aiter_on ")][0]
+    assert "rms_norm=['aiter', 'native']" in on and "module_rmsnorm_quant" in on and "module_aiter_core" in on
+    assert [l for l in extract.splitlines() if l.startswith("| baseline ")][0].count("native") == 2
+    backends = results.split("Backend selected in each launch:")[1].split("## C4")[0]
+    assert len(re.findall(r"\| ROCM_ATTN \|", backends)) == 5 and "all five launches" in section
+    assert "PR #74310" in section and "2026-12-25" in section  # status was checked on that date
+
+
+def test_limitations_and_disclosure_are_stated():
+    limits = part("Known limitations")
+    for phrase in ("never been run on a GPU", "has not been benchmarked", "Greedy decoding only", "Dense (concatenating) and gather-based paged"):
+        assert phrase in limits
+    assert "Claude Code" in part("How it was built") and "vLLM 0.27.1 serving Qwen2.5-7B" in part("MI300X measurements")
