@@ -119,7 +119,7 @@ window.GUIDE_LESSONS["rmsnorm"] = {
    ]
   ]
  ],
- "computed_with": "torch 2.15.0+cpu, transformers 5.24.1, Python 3.14.4, x86_64 CPU",
+ "computed_with": "torch 2.15.0, transformers 5.24.1, Python 3.14, CPU",
  "columns": 8,
  "rows": [
   {

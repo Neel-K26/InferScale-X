@@ -145,8 +145,10 @@ def rmsnorm_data():
     return {
         **{k: lesson[k] for k in ("id", "title", "module", "walkthrough", "figure", "formula", "problem", "concept",
                                   "break_it", "questions", "elsewhere")},
-        "computed_with": f"torch {torch.__version__}, transformers {transformers.__version__}, "
-                         f"Python {platform.python_version()}, {platform.machine()} CPU",
+        # Release numbers only (no Python patch version, build suffix or CPU architecture), so the generated
+        # files are the same on every machine that has the pinned requirements.
+        "computed_with": f"torch {torch.__version__.split('+')[0]}, transformers {transformers.__version__}, "
+                         f"Python {'.'.join(platform.python_version_tuple()[:2])}, CPU",
         "columns": len(x), "rows": rows, "variables": [{**v, "step": s} for s, v in variables], "code": lines,
         "numbers": numbers,
         "steps": [{"title": s["title"], "rows": s["rows"], "text": s["text"].format(**numbers),
