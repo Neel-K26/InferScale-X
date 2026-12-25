@@ -1,6 +1,36 @@
 [project]
 name = "inferscale-x"
-version = "0.0.1"
+version = "0.1.0"
+description = "A small LLM inference engine in PyTorch, verified against Hugging Face"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+# Runtime needs. Versions are the lowest ones the test suite was run with (see requirements.txt for the full pin set).
+dependencies = [
+    "torch>=2.14",
+    "safetensors>=0.8",
+]
+
+[project.optional-dependencies]
+# Tests compare against Hugging Face and float64, and draw the figures.
+dev = [
+    "pytest>=9",
+    "transformers>=5.24",
+    "numpy>=2.5",
+    "matplotlib>=3.11",
+    "ruff==0.17.8",
+]
+
+[tool.setuptools]
+packages = ["src", "src.engine"]
+
+[tool.ruff]
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+# Correctness only (syntax errors, undefined names, unused imports). Style rules are not enforced.
+select = ["E9", "F"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
