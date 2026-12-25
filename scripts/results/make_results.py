@@ -244,7 +244,7 @@ def build_doc():
         "- **Attention ran on `ROCM_ATTN` in every launch**, including with AITER on. The only AITER use the server logs show is "
         "RMSNorm (including the fused add + RMSNorm). They do not establish that no other operation used AITER. "
         "So C3 does not compare attention kernels.",
-        f"- **C6 numbers are not comparable with session 1's** (C2 to C5): both C6 arms used the token-ID option.",
+        "- **C6 numbers are not comparable with session 1's** (C2 to C5): both C6 arms used the token-ID option.",
         "- **Agreement with BF16 (C6) is descriptive only. It says nothing about answer quality**, which was not evaluated.",
         f"- **The C6 prediction ({predicted}) was not met ({measured}).** No claim is made about the cause.",
         f"- **Session 1's engine-check header recorded the wrong transformers version** ({wrong}); the tests ran with {right}.", "",
