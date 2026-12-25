@@ -11,7 +11,7 @@ import transformers
 from transformers.models.llama.modeling_llama import LlamaRMSNorm
 
 from scripts.guide import core
-from scripts.guide.builders import rope
+from scripts.guide.builders import gqa, rope
 from scripts.guide.core import GUIDE, ROOT, code_lines, find_line, grid_row, markdown, script, show, tensor_info
 from scripts.guide.lessons import rmsnorm
 from src.engine import norm
@@ -97,7 +97,7 @@ def rmsnorm_data():
     }
 
 
-BUILDERS = {"rmsnorm": rmsnorm_data, "rope": rope.data}  # lesson id -> function that runs the engine and returns the lesson
+BUILDERS = {"rmsnorm": rmsnorm_data, "rope": rope.data, "gqa": gqa.data}  # lesson id -> function that runs the engine and returns the lesson
 
 
 def lesson_data():

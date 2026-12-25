@@ -70,7 +70,7 @@ if (typeof document !== "undefined") {
     const width = label + columns * cell, height = 24 + lesson.rows.length * row;
     const svg = el("svg:svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `${lesson.title}: values after step ${step}` });
     for (let c = 0; c < columns; c++)
-      svg.append(el("svg:text", { x: label + c * cell + cell / 2, y: 14, class: "axis" }, `feature ${c}`));
+      svg.append(el("svg:text", { x: label + c * cell + cell / 2, y: 14, class: "axis" }, `${lesson.column_label || "feature"} ${c}`));
     lesson.rows.forEach((r, i) => {
       const y = 24 + i * row, visible = shown.has(r.key);
       const group = el("svg:g", { class: "row" + (visible ? "" : " hidden") + (fresh.has(r.key) ? " fresh" : "") });

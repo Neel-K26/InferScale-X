@@ -56,10 +56,12 @@ def show(value):
     return f"{value:.6g}"
 
 
-def tensor_info(name, tensor, line, note=""):
+def tensor_info(name, tensor, line, note="", integers=False):
+    """`integers` shows whole numbers in full with thousands separators (byte counts) instead of six digits."""
     values = tensor.to(torch.float64).reshape(-1).tolist()
+    text = (lambda v: f"{int(v):,}") if integers else show
     return {"name": name, "shape": str(tuple(tensor.shape)), "dtype": str(tensor.dtype).replace("torch.", ""),
-            "values": [show(v) for v in values], "exact": values, "line": line, "note": note}
+            "values": [text(v) for v in values], "exact": values, "line": line, "note": note}
 
 
 def code_lines(path, function_names):
@@ -79,9 +81,9 @@ def find_line(lines, anchor):
     return found[0]
 
 
-def grid_row(key, label, tensor, line, differs_from=None):
+def grid_row(key, label, tensor, line, differs_from=None, integers=False):
     """One row of the lesson's diagram: the values, the source line that made them, and which differ from a reference."""
-    info = tensor_info(key, tensor, line)
+    info = tensor_info(key, tensor, line, integers=integers)
     marks = [] if differs_from is None else (tensor.double() != differs_from.double()).nonzero().flatten().tolist()
     return {"key": key, "label": label, "dtype": info["dtype"], "values": info["values"], "exact": info["exact"],
             "line": line, "marked": marks}

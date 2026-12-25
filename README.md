@@ -35,7 +35,7 @@ L4 and 3.910e-05 on the MI300X. The tolerance was not changed. The paged cache h
 Versions and per-case results: [earlier cloud runs](docs/results/engine_vs_hf.md),
 [MI300X](docs/results/mi300x_session1/c1_engine_check.md).
 
-Test suite: 969 tests pass on CPU with `make test`. A further 18 are marked `slow`, load real Qwen2.5-0.5B weights and
+Test suite: 976 tests pass on CPU with `make test`. A further 18 are marked `slow`, load real Qwen2.5-0.5B weights and
 are excluded by default; they produced the table above on the owner's cloud machines.
 
 ## Quickstart
@@ -196,7 +196,7 @@ files, not who typed it.
 
 ## Study guide
 
-**2 of 10 lessons written (RMSNorm, RoPE).** A lesson walks through one part of the engine in steps, with
+**3 of 10 lessons written (RMSNorm, RoPE, GQA attention).** A lesson walks through one part of the engine in steps, with
 values computed by the real code: read it as [Markdown](docs/guide/rmsnorm.md), or step through it in the page.
 
 To open the page, clone the repository and open [`docs/guide/site/index.html`](docs/guide/site/index.html) in a

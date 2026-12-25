@@ -13,7 +13,7 @@ window.GUIDE_MODULES = [
  {
   "id": "gqa",
   "title": "GQA attention",
-  "written": false
+  "written": true
  },
  {
   "id": "kv-cache",

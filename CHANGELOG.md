@@ -5,9 +5,15 @@ before 1.0 anything may change.
 
 ## [Unreleased]
 
+### Docs
+- `docs/fp8_path_audit.md`: what the C6 server logs and launch commands show about the FP8 run, and what they do not.
+
 ### Study guide
 - Lesson 2 (RoPE): eight steps run on the engine's `rope_tables` and `apply_rope`, with a break-it exercise (interleaved angles)
   whose failing tests are checked by running them. The build helpers moved to `scripts/guide/core.py`.
+- Lesson 3 (GQA attention): eight steps run on `causal_gqa_attention`, including the cache size of the 24-layer, 2-KV-head model
+  (100,663,296 bytes at batch 8 and 1,024 tokens) and the causal mask with a cache offset. Its break-it exercise (`repeat` instead
+  of `repeat_interleave`) fails 24 of 94 tests in `tests/test_attention.py`, all in the grouped case.
 
 ## [0.1.0] - 2026-12-25
 

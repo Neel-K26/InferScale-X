@@ -12,14 +12,14 @@ import torch
 from transformers.models.llama.modeling_llama import LlamaRMSNorm
 
 from scripts.guide import build
-from scripts.guide.lessons import rmsnorm, rope
+from scripts.guide.lessons import gqa, rmsnorm, rope
 from src.engine.norm import rms_norm
 from tests import test_norm
 
 SITE = build.GUIDE / "site"
 ALL = build.lesson_data()  # every written lesson, by id
 DATA = ALL["rmsnorm"]
-SOURCES = {"rmsnorm": rmsnorm.LESSON, "rope": rope.LESSON}
+SOURCES = {"rmsnorm": rmsnorm.LESSON, "rope": rope.LESSON, "gqa": gqa.LESSON}
 ROWS = {row["key"]: row for row in DATA["rows"]}
 
 
