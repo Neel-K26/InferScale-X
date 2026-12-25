@@ -28,6 +28,7 @@ First release.
 - Line-by-line walkthroughs and a figure for each module.
 - Study guide pilot: one lesson (RMSNorm) as Markdown and as an offline page; nine lessons not written.
 - README with results, quickstart, limitations and a disclosure that Claude Code was used.
+- Companion blog post on the AMD Developer Community: <https://devcommunity.amd.com/t/from-an-iit-bombay-vllm-meetup-to-an-amd-mi300x-building-a-small-llm-inference-engine/10868>.
 
 ### Tooling
 - `pip install -e .` now installs the dependencies and an importable `src` package (it installed neither before).

@@ -11,6 +11,9 @@ greedily. Hugging Face's model code is never used as the implementation; it is t
 The repository also holds a pre-registered serving study of **vLLM** on one MI300X (not of this engine), a block-allocator
 simulation, a line-by-line walkthrough of every module, and a step-through study guide (one lesson so far).
 
+The story behind it is told in the AMD Developer Community blog post
+[From an IIT Bombay vLLM meetup to an AMD MI300X: building a small LLM inference engine](https://devcommunity.amd.com/t/from-an-iit-bombay-vllm-meetup-to-an-amd-mi300x-building-a-small-llm-inference-engine/10868).
+
 ![One decoder block on a cached step: RMSNorm, attention with RoPE and a KV cache, RMSNorm, MLP](docs/visuals/04_decoder.png)
 
 ## Verified results
